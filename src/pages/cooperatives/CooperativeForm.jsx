@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -12,6 +12,8 @@ import {
   getCooperativeById,
   updateExistingCooperative,
 } from "../../services/cooperativeService";
+import { CULTURES, formatCropName } from "../../constants/crops";
+import CropAutocomplete from "../../components/common/CropAutocomplete";
 
 const CooperativeForm = () => {
   const navigate = useNavigate();
@@ -104,6 +106,47 @@ const CooperativeForm = () => {
   }, [uuid, isEditMode]);
 
   // ============================================================
+  // FILTRAGE DES CULTURES (EXCLUSION MUTUELLE DYNAMIQUE)
+  // ============================================================
+
+  const getFilteredOptions = (currentVal, exclude1, exclude2) => {
+    const normExclude1 = (exclude1 || "").trim().toLowerCase();
+    const normExclude2 = (exclude2 || "").trim().toLowerCase();
+
+    // Filtre les cultures standard en excluant les choix des autres champs
+    const list = CULTURES.filter((c) => {
+      const normC = c.toLowerCase();
+      return normC !== normExclude1 && normC !== normExclude2;
+    });
+
+    // Si la valeur actuelle existe déjà mais n'est pas dans la liste standard, on la conserve
+    if (
+      currentVal &&
+      !list.some((c) => c.toLowerCase() === currentVal.toLowerCase())
+    ) {
+      list.push(currentVal.toLowerCase());
+      list.sort((a, b) => a.localeCompare(b, "fr"));
+    }
+
+    return list;
+  };
+
+  const mainCropOptions = useMemo(
+    () => getFilteredOptions(formData.main_crop, formData.second_crop, formData.third_crop),
+    [formData.main_crop, formData.second_crop, formData.third_crop]
+  );
+
+  const secondCropOptions = useMemo(
+    () => getFilteredOptions(formData.second_crop, formData.main_crop, formData.third_crop),
+    [formData.second_crop, formData.main_crop, formData.third_crop]
+  );
+
+  const thirdCropOptions = useMemo(
+    () => getFilteredOptions(formData.third_crop, formData.main_crop, formData.second_crop),
+    [formData.third_crop, formData.main_crop, formData.second_crop]
+  );
+
+  // ============================================================
   // MODIFICATION DES CHAMPS
   // ============================================================
 
@@ -130,10 +173,29 @@ const CooperativeForm = () => {
       return;
     }
 
-    setFormData((current) => ({
-      ...current,
-      [name]: value,
-    }));
+    setFormData((current) => {
+      const next = {
+        ...current,
+        [name]: value,
+      };
+
+      // Si la culture choisie est déjà sélectionnée dans un autre champ, vider ce dernier
+      if (value) {
+        const normVal = value.toLowerCase();
+        if (name === "main_crop") {
+          if (next.second_crop?.toLowerCase() === normVal) next.second_crop = "";
+          if (next.third_crop?.toLowerCase() === normVal) next.third_crop = "";
+        } else if (name === "second_crop") {
+          if (next.main_crop?.toLowerCase() === normVal) next.main_crop = "";
+          if (next.third_crop?.toLowerCase() === normVal) next.third_crop = "";
+        } else if (name === "third_crop") {
+          if (next.main_crop?.toLowerCase() === normVal) next.main_crop = "";
+          if (next.second_crop?.toLowerCase() === normVal) next.second_crop = "";
+        }
+      }
+
+      return next;
+    });
   };
 
   // ============================================================
@@ -607,7 +669,6 @@ const CooperativeForm = () => {
 
         <div className="grid gap-6 px-6 py-6 md:grid-cols-3">
           {/* CULTURE PRINCIPALE */}
-
           <div>
             <label
               htmlFor="main_crop"
@@ -619,20 +680,18 @@ const CooperativeForm = () => {
               </span>
             </label>
 
-            <input
+            <CropAutocomplete
               id="main_crop"
               name="main_crop"
-              type="text"
               value={formData.main_crop}
               onChange={handleChange}
-              placeholder="Ex. Riz"
+              options={mainCropOptions}
               required
-              className="w-full rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-green-100 dark:focus:ring-emerald-900/30"
+              placeholder="Rechercher la culture principale..."
             />
           </div>
 
           {/* CULTURE SECONDAIRE */}
-
           <div>
             <label
               htmlFor="second_crop"
@@ -641,19 +700,17 @@ const CooperativeForm = () => {
               Culture secondaire
             </label>
 
-            <input
+            <CropAutocomplete
               id="second_crop"
               name="second_crop"
-              type="text"
               value={formData.second_crop}
               onChange={handleChange}
-              placeholder="Ex. Haricot"
-              className="w-full rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-green-100 dark:focus:ring-emerald-900/30"
+              options={secondCropOptions}
+              placeholder="Rechercher une culture (optionnel)..."
             />
           </div>
 
           {/* TROISIEME CULTURE */}
-
           <div>
             <label
               htmlFor="third_crop"
@@ -662,14 +719,13 @@ const CooperativeForm = () => {
               Troisième culture
             </label>
 
-            <input
+            <CropAutocomplete
               id="third_crop"
               name="third_crop"
-              type="text"
               value={formData.third_crop}
               onChange={handleChange}
-              placeholder="Ex. Maïs"
-              className="w-full rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-green-100 dark:focus:ring-emerald-900/30"
+              options={thirdCropOptions}
+              placeholder="Rechercher une culture (optionnel)..."
             />
           </div>
         </div>

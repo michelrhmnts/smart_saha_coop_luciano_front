@@ -86,14 +86,14 @@ const SurveyResponses = () => {
       const farmerName = r.farmer?.full_name?.toLowerCase() || "";
       const farmerCin = r.farmer?.id_card?.toLowerCase() || "";
       const submittedBy = `${r.submitted_user?.first_name || ""} ${r.submitted_user?.last_name || ""}`.toLowerCase();
-      const parcelId = r.parcel_id?.toLowerCase() || "";
+      const parcelName = r.parcel?.name?.toLowerCase() || "";
       const date = new Date(r.created_at).toLocaleDateString("fr-FR").toLowerCase();
 
       return (
         farmerName.includes(term) ||
         farmerCin.includes(term) ||
         submittedBy.includes(term) ||
-        parcelId.includes(term) ||
+        parcelName.includes(term) ||
         date.includes(term)
       );
     });
@@ -417,8 +417,10 @@ const SurveyResponses = () => {
                       {/* Parcelle & GPS */}
                       <td className="whitespace-nowrap px-6 py-4">
                         <div className="text-xs text-gray-700 dark:text-slate-300">
-                          {r.parcel ? (
-                            <p className="font-medium text-gray-900 dark:text-white">{r.parcel.name || `Parcelle #${r.parcel.uuid?.substring(0, 8)}`}</p>
+                          {r.parcel?.name ? (
+                            <p className="font-semibold text-gray-900 dark:text-white">{r.parcel.name}</p>
+                          ) : r.parcel_id ? (
+                            <p className="font-medium text-gray-700 dark:text-slate-300">Parcelle enregistrée</p>
                           ) : (
                             <p className="text-gray-400 dark:text-slate-500">—</p>
                           )}
@@ -503,7 +505,7 @@ const SurveyResponses = () => {
               <div>
                 <span className="text-gray-500 dark:text-slate-400">Parcelle :</span>
                 <p className="font-semibold text-gray-800 dark:text-slate-200">
-                  {selectedResponse.parcel_id ? `#${selectedResponse.parcel_id.substring(0, 8)}` : "Non renseigné"}
+                  {selectedResponse.parcel?.name || (selectedResponse.parcel_id ? "Parcelle enregistrée" : "Non renseigné")}
                 </p>
               </div>
               {selectedResponse.latitude && selectedResponse.longitude && (

@@ -63,7 +63,8 @@ export const importParcelFile = async (
   cooperativeId,
   file,
   farmerId,
-  name
+  name,
+  cropData = {}
 ) => {
 
   const formData = new FormData();
@@ -82,6 +83,27 @@ export const importParcelFile = async (
     formData.append(
       "name",
       name
+    );
+  }
+
+  if (cropData?.main_crop) {
+    formData.append(
+      "main_crop",
+      cropData.main_crop
+    );
+  }
+
+  if (cropData?.second_crop) {
+    formData.append(
+      "second_crop",
+      cropData.second_crop
+    );
+  }
+
+  if (cropData?.third_crop) {
+    formData.append(
+      "third_crop",
+      cropData.third_crop
     );
   }
 
@@ -108,9 +130,19 @@ export const updateParcel = async (
   parcelId,
   data
 ) => {
+  const isFormData = data instanceof FormData;
+  const config = isFormData
+    ? {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+      }
+    : undefined;
+
   const response = await api.put(
     `/cooperatives/${cooperativeId}/parcels/${parcelId}`,
-    data
+    data,
+    config
   );
 
   return response.data;

@@ -2,7 +2,10 @@ import {
   getFireAlerts,
   generateFireAlerts,
   sendFireAlert,
+  sendSingleFireAlert,
   sendAllFireAlerts,
+  testFireAlertSms,
+  getSmsInfo,
 } from "../api/fireAlert";
 
 const fireAlertService = {
@@ -24,8 +27,20 @@ const fireAlertService = {
     return await sendFireAlert(alertId, recipient, alertType, message);
   },
 
+  sendSingleFireAlert: async (params) => {
+    return await sendSingleFireAlert(params);
+  },
+
   sendAllFireAlerts: async (recipient = null, alertType = "sms", message = null) => {
     return await sendAllFireAlerts(recipient, alertType, message);
+  },
+
+  testFireAlertSms: async (phone, message = null) => {
+    return await testFireAlertSms(phone, message);
+  },
+
+  getSmsInfo: async () => {
+    return await getSmsInfo();
   },
 };
 

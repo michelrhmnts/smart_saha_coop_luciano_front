@@ -4,6 +4,22 @@ import fireService from "../../services/fireService";
 import fireAlertService from "../../services/fireAlertService";
 import FireMap from "./FireMap";
 import toast from "react-hot-toast";
+import {
+  RefreshCw,
+  AlertCircle,
+  AlertTriangle,
+  AlertOctagon,
+  CheckCircle2,
+  XCircle,
+  Download,
+  Loader2,
+  Smartphone,
+  MapPin,
+  X,
+  Flame,
+  ShieldAlert,
+  Clock,
+} from "lucide-react";
 
 const FireMonitoring = () => {
   // Paramètres de surveillance (1km, 2km, 5km, 10km uniquement)
@@ -27,7 +43,7 @@ const FireMonitoring = () => {
   const [searchParcel, setSearchParcel] = useState("");
   const [riskFilter, setRiskFilter] = useState("all"); // "all" | "critical" | "high" | "watch"
 
-  // Modal d'alerte (mapi.mg)
+  // Modal d'alerte (Befiana Cloud SMSko)
   const [showAlertModal, setShowAlertModal] = useState(false);
   const [selectedFireForAlert, setSelectedFireForAlert] = useState(null);
   const [alertChannel, setAlertChannel] = useState("sms"); // "sms" | "notification" | "both"
@@ -58,7 +74,7 @@ const FireMonitoring = () => {
       }
     } catch (err) {
       console.error(
-        "❌ Erreur récupération feux :",
+        "Erreur récupération feux :",
         err.response?.data || err.message
       );
       setError(
@@ -166,12 +182,33 @@ const FireMonitoring = () => {
       const dist = Math.round(singleFire.distance_m || 0);
       const parcelName = singleFire.parcel_name || singleFire.parcel_id || "votre parcelle";
       const farmerName = singleFire.farmer_name || "";
-      const defaultMsg = `ALERTE FEU SMARTSAHA: ${farmerName ? `${farmerName}, ` : ""}foyer actif a ${dist}m de votre parcelle [${parcelName}]. Verifiez d'urgence vos coupe-feux.`;
+      const rawDate = singleFire.detected_at || singleFire.fire_detected_at;
+      let dateStr = "";
+      if (rawDate) {
+        try {
+          const d = new Date(rawDate);
+          const day = String(d.getDate()).padStart(2, "0");
+          const month = String(d.getMonth() + 1).padStart(2, "0");
+          const hours = String(d.getHours()).padStart(2, "0");
+          const minutes = String(d.getMinutes()).padStart(2, "0");
+          dateStr = ` (${day}/${month}, ${hours}h${minutes})`;
+        } catch {
+          dateStr = "";
+        }
+      }
+      // const defaultMsg = `ALERTE FEU SMARTSAHA: ${farmerName ? `${farmerName}, ` : ""}foyer actif${dateStr} a ${dist}m de votre parcelle [${parcelName}]. Verifiez d'urgence vos coupe-feux.`;
+      const defaultMsg = `FAMPITANDREMANA AFO SMARTSAHABIO: ${farmerName ? `${farmerName}, ` : ""}misy afo${dateStr} ${dist}m miala ny taninao [${parcelName}]. Jereo haingana sy arovy ny voly.`;
       setAlertMessage(defaultMsg.slice(0, 160));
     } else {
       setAlertRecipientType("farmers");
       setAlertRecipient("");
-      const defaultMsg = `ALERTE FEU SMARTSAHA: Foyer actif detecte a proximite de vos parcelles (zone ${radiusKm}km). Verifiez d'urgence vos coupe-feux et vos terres.`;
+      const now = new Date();
+      const day = String(now.getDate()).padStart(2, "0");
+      const month = String(now.getMonth() + 1).padStart(2, "0");
+      const hours = String(now.getHours()).padStart(2, "0");
+      const minutes = String(now.getMinutes()).padStart(2, "0");
+      // const defaultMsg = `ALERTE FEU SMARTSAHA: Foyer actif detecte le ${day}/${month} a ${hours}h${minutes} a proximite de vos parcelles (zone ${radiusKm}km). Verifiez d'urgence vos coupe-feux.`;
+      const defaultMsg = `FAMPITANDREMANA AFO SMARTSAHABIO: Misy afo hitan'ny zanabolana ny ${day}/${month} tamin'ny ${hours}h${minutes}, latsaky ny ${radiusKm}km miala ny taninao. Jereo haingana ary arovy ny voly.`;
       setAlertMessage(defaultMsg.slice(0, 160));
     }
     setShowAlertModal(true);
@@ -183,46 +220,82 @@ const FireMonitoring = () => {
       setSendingAlerts(true);
       setAlertSuccessMessage(null);
 
-      // 1. Enregistre / génère les alertes dans la base Supabase
-      await fireAlertService.generateFireAlerts(radiusKm, period);
-
-      // 2. Détermination du destinataire
-      let targetRecipient = null;
+      // Cas 1 : Envoi ciblé pour une détection unique (1 seul SMS pour cette ligne)
       if (selectedFireForAlert) {
-        targetRecipient = alertRecipient || selectedFireForAlert.farmer_phone;
+        const targetRecipient = alertRecipient || selectedFireForAlert.farmer_phone;
         if (!targetRecipient && alertChannel === "sms") {
           toast.error("Veuillez renseigner le numéro de téléphone de l'agriculteur.");
           setSendingAlerts(false);
           return;
         }
-      } else if (alertRecipientType === "custom") {
+
+        const res = await fireAlertService.sendSingleFireAlert({
+          fireId: selectedFireForAlert.fire_id,
+          parcelId: selectedFireForAlert.parcel_id,
+          alertId: selectedFireForAlert.alert_id,
+          recipient: targetRecipient,
+          alertType: "sms",
+          message: alertMessage,
+          distanceM: selectedFireForAlert.distance_m,
+        });
+
+        const successNotice =
+          res?.message ||
+          `Alerte SMS transmise avec succès à ${selectedFireForAlert.farmer_name || "l'agriculteur"} (${targetRecipient}) !`;
+
+        toast.success(successNotice);
+        setAlertSuccessMessage(successNotice);
+
+        // Mise à jour immédiate du statut de la ligne dans le tableau
+        setFires((prevFires) =>
+          prevFires.map((f) => {
+            if (f.fire_id === selectedFireForAlert.fire_id && f.parcel_id === selectedFireForAlert.parcel_id) {
+              return {
+                ...f,
+                alert_status: "sent",
+                alert_sent_at: new Date().toISOString(),
+                alert_id: res?.data?.alert_id || f.alert_id,
+              };
+            }
+            return f;
+          })
+        );
+
+        setShowAlertModal(false);
+        setSelectedFireForAlert(null);
+        setTimeout(() => setAlertSuccessMessage(null), 8000);
+        return;
+      }
+
+      // Cas 2 : Diffusion groupée à toutes les parcelles menacées
+      // 1. Enregistre / génère les alertes dans la base Supabase
+      await fireAlertService.generateFireAlerts(radiusKm, period);
+
+      // 2. Détermination du destinataire
+      let targetRecipient = null;
+      if (alertRecipientType === "custom") {
         targetRecipient = alertRecipient;
       }
 
-      // 3. Diffuse les alertes par SMS (mapi.mg)
+      // 3. Diffuse les alertes par SMS (Befiana Cloud SMSko)
       const res = await fireAlertService.sendAllFireAlerts(
         targetRecipient,
-        alertChannel,
+        "sms",
         alertMessage
       );
 
       const successNotice =
-        res?.message ||
-        `Alertes diffusées avec succès via ${
-          alertChannel === "sms"
-            ? "SMS (mapi.mg)"
-            : alertChannel === "both"
-            ? "SMS & Système"
-            : "Notification Système"
-        } !`;
+        res?.message || "Alertes incendie transmises par SMS (SMSko) avec succès !";
 
       toast.success(successNotice);
       setAlertSuccessMessage(successNotice);
       setShowAlertModal(false);
       setSelectedFireForAlert(null);
+      // Recharger pour mettre à jour les statuts de toutes les lignes
+      loadFires(false);
       setTimeout(() => setAlertSuccessMessage(null), 8000);
     } catch (err) {
-      console.error("❌ Erreur déclenchement alertes :", err);
+      console.error("Erreur déclenchement alertes :", err);
       toast.error(err?.response?.data?.error || err.message || "Erreur lors de la diffusion des alertes.");
     } finally {
       setSendingAlerts(false);
@@ -244,6 +317,8 @@ const FireMonitoring = () => {
       "Heure d'acquisition",
       "Latitude",
       "Longitude",
+      "Statut Alerte",
+      "Horodatage Alerte",
       "Nombre de parcelles impactées",
     ];
 
@@ -258,6 +333,8 @@ const FireMonitoring = () => {
       f.acq_time || "",
       f.latitude ?? f.fire_latitude ?? "",
       f.longitude ?? f.fire_longitude ?? "",
+      f.alert_status === "sent" ? "Transmise" : f.alert_status === "pending" ? "En attente" : "Non transmise",
+      f.alert_sent_at || "",
       f.affected_parcels ? f.affected_parcels.length : 1,
     ]);
 
@@ -278,7 +355,7 @@ const FireMonitoring = () => {
   };
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-1">
       {/* ========================================================
           EN-TÊTE DE LA PAGE
       ======================================================== */}
@@ -317,7 +394,7 @@ const FireMonitoring = () => {
             className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-emerald-700 disabled:opacity-50"
             title="Interroge NASA FIRMS et met à jour instantanément la base PostGIS"
           >
-            <span className={loading || isSyncing ? "animate-spin" : ""}>🔄</span>
+            <RefreshCw size={14} className={loading || isSyncing ? "animate-spin" : ""} />
             <span>{isSyncing ? "Synchronisation NASA..." : "Actualiser (NASA FIRMS)"}</span>
           </button>
         </div>
@@ -440,14 +517,14 @@ const FireMonitoring = () => {
       ======================================================== */}
       {alertSuccessMessage && (
         <div className="flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 p-4 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
-          <span>✅</span>
+          <CheckCircle2 size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span>{alertSuccessMessage}</span>
         </div>
       )}
 
       {error && (
         <div className="flex items-center gap-2 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 p-4 text-sm text-red-700 dark:text-red-300">
-          <span>❌</span>
+          <AlertCircle size={16} className="shrink-0 text-red-500" />
           <span>{error}</span>
         </div>
       )}
@@ -630,7 +707,7 @@ const FireMonitoring = () => {
                 onClick={handleExportCsv}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-gray-700 dark:text-slate-200 shadow-sm hover:bg-gray-50 dark:hover:bg-slate-700"
               >
-                <span>📥</span>
+                <Download size={13} />
                 <span>Exporter CSV</span>
               </button>
             )}
@@ -639,7 +716,7 @@ const FireMonitoring = () => {
 
         {loading ? (
           <div className="flex h-36 items-center justify-center text-sm text-gray-500 dark:text-slate-400">
-            <span className="mr-2 animate-spin">🔄</span>
+            <Loader2 size={16} className="mr-2 animate-spin text-emerald-600" />
             Interrogation des satellites NASA FIRMS en cours...
           </div>
         ) : filteredFires.length === 0 ? (
@@ -660,6 +737,7 @@ const FireMonitoring = () => {
                   <th className="px-4 py-3">Puissance (FRP)</th>
                   <th className="px-4 py-3">Confiance</th>
                   <th className="px-4 py-3">Détection</th>
+                  <th className="px-4 py-3 text-center">Statut alerte</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -688,16 +766,19 @@ const FireMonitoring = () => {
                     >
                       <td className="px-4 py-3">
                         {isCritical ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 dark:bg-red-950/70 px-2.5 py-0.5 text-xs font-bold text-red-700 dark:text-red-400">
-                            <span>🚨</span> Danger critique
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 dark:bg-red-950/70 px-2.5 py-0.5 text-xs font-bold text-red-700 dark:text-red-400">
+                            <AlertOctagon size={13} className="shrink-0" />
+                            <span>Danger critique</span>
                           </span>
                         ) : isHigh ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/70 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                            <span>⚠️</span> Risque élevé
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 dark:bg-amber-950/70 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                            <AlertTriangle size={13} className="shrink-0" />
+                            <span>Risque élevé</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-yellow-100 dark:bg-yellow-950/70 px-2.5 py-0.5 text-xs font-medium text-yellow-800 dark:text-yellow-300">
-                            <span>🟡</span> Vigilance
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-yellow-100 dark:bg-yellow-950/70 px-2.5 py-0.5 text-xs font-medium text-yellow-800 dark:text-yellow-300">
+                            <ShieldAlert size={13} className="shrink-0" />
+                            <span>Vigilance</span>
                           </span>
                         )}
                       </td>
@@ -721,12 +802,13 @@ const FireMonitoring = () => {
                         <div className="mt-0.5 flex items-center gap-1 font-mono text-[11px] text-gray-600 dark:text-slate-400">
                           {fire.farmer_phone ? (
                             <span className="text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                              <span>📱</span>
+                              <Smartphone size={11} className="shrink-0" />
                               <span>{fire.farmer_phone}</span>
                             </span>
                           ) : (
-                            <span className="italic text-amber-600 dark:text-amber-400">
-                              ⚠️ Pas de téléphone
+                            <span className="italic text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                              <AlertTriangle size={11} className="shrink-0" />
+                              <span>Pas de téléphone</span>
                             </span>
                           )}
                         </div>
@@ -746,17 +828,55 @@ const FireMonitoring = () => {
 
                       <td className="px-4 py-3 text-xs text-gray-600 dark:text-slate-400">{formattedDate}</td>
 
+                      {/* STATUT DE L'ALERTE */}
+                      <td className="px-4 py-3 text-center">
+                        {fire.alert_status === "sent" ? (
+                          <div className="inline-flex flex-col items-center">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/70 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                              <CheckCircle2 size={12} className="shrink-0" />
+                              <span>Transmise</span>
+                            </span>
+                            {fire.alert_sent_at && (
+                              <span className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400" title={new Date(fire.alert_sent_at).toLocaleString("fr-FR")}>
+                                {new Date(fire.alert_sent_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+                              </span>
+                            )}
+                          </div>
+                        ) : fire.alert_status === "pending" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/70 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                            <Clock size={12} className="shrink-0" />
+                            <span>En attente</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 dark:bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-gray-500 dark:text-slate-400">
+                            <span>Non transmise</span>
+                          </span>
+                        )}
+                      </td>
+
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenAlertModal(fire)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 px-2.5 py-1 text-xs font-bold text-red-700 dark:text-red-300 shadow-xs transition hover:bg-red-600 hover:text-white"
-                            title="Envoyer un SMS d'alerte direct à cet agriculteur via mapi.mg"
-                          >
-                            <span>📱</span>
-                            <span>Alerter SMS</span>
-                          </button>
+                          {fire.alert_status === "sent" ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenAlertModal(fire)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300 shadow-xs transition hover:bg-emerald-600 hover:text-white"
+                              title="Alerte SMS déjà transmise à cet exploitant. Cliquez pour renvoyer si nécessaire."
+                            >
+                              <Smartphone size={12} className="shrink-0" />
+                              <span>Renvoyer SMS</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenAlertModal(fire)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 px-2.5 py-1 text-xs font-bold text-red-700 dark:text-red-300 shadow-xs transition hover:bg-red-600 hover:text-white"
+                              title="Envoyer un SMS d'alerte direct à cet agriculteur via Befiana Cloud SMSko"
+                            >
+                              <Smartphone size={12} className="shrink-0" />
+                              <span>Alerter SMS</span>
+                            </button>
+                          )}
 
                           <button
                             type="button"
@@ -764,7 +884,7 @@ const FireMonitoring = () => {
                             className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-gray-700 dark:text-slate-300 shadow-xs transition hover:bg-emerald-50 dark:hover:bg-slate-700 hover:text-emerald-700 dark:hover:text-emerald-400"
                             title="Centrer la carte sur ce feu"
                           >
-                            <span>🎯</span>
+                            <MapPin size={12} className="shrink-0" />
                             <span>Centrer</span>
                           </button>
                         </div>
@@ -779,7 +899,7 @@ const FireMonitoring = () => {
       </div>
 
       {/* ========================================================
-          MODAL DE DIFFUSION D'ALERTE INCENDIE (SMS mapi.mg)
+          MODAL DE DIFFUSION D'ALERTE INCENDIE (SMS Befiana SMSko)
       ======================================================== */}
       {showAlertModal && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
@@ -789,11 +909,11 @@ const FireMonitoring = () => {
                 <div>
                   <h3 className="text-lg font-bold text-gray-900 dark:text-white">
                     {selectedFireForAlert
-                      ? "Alerte SMS individuelle (mapi.mg)"
+                      ? "Alerte SMS individuelle (Befiana SMSko)"
                       : "Diffuser les alertes SMS à tous"}
                   </h3>
                   <p className="text-xs text-gray-500 dark:text-slate-400">
-                    Passerelle mapi.mg multi-opérateurs (Telma, Orange, Airtel)
+                    Passerelle Befiana Cloud SMSko multi-opérateurs (Telma, Orange, Airtel)
                   </p>
                 </div>
               </div>
@@ -805,7 +925,7 @@ const FireMonitoring = () => {
                 }}
                 className="cursor-pointer rounded-lg p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-600 dark:hover:text-slate-200"
               >
-                ✕
+                <X size={16} />
               </button>
             </div>
 
@@ -813,8 +933,9 @@ const FireMonitoring = () => {
               {/* Résumé de l'impact */}
               {selectedFireForAlert ? (
                 <div className="rounded-xl border border-red-200 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 p-3.5 text-xs text-red-800 dark:text-red-300 space-y-1">
-                  <p className="font-bold">
-                    🚨 Agriculteur ciblé :{" "}
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertOctagon size={13} className="text-red-600 shrink-0" />
+                    <span>Agriculteur ciblé :</span>
                     <span className="text-red-950 dark:text-red-200 font-extrabold">
                       {selectedFireForAlert.farmer_name || "Agriculteur"}
                     </span>
@@ -835,31 +956,21 @@ const FireMonitoring = () => {
                 </div>
               )}
 
-              {/* Choix du canal d'alerte */}
+              {/* Canal de transmission */}
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-slate-300">
                   Canal de transmission
                 </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { value: "sms", label: "SMS (mapi.mg)", desc: "Simple téléphone 2G" },
-                    { value: "notification", label: "Système", desc: "Journal de bord" },
-                    { value: "both", label: "SMS + Système", desc: "SMS + Journal" },
-                  ].map((ch) => (
-                    <button
-                      key={ch.value}
-                      type="button"
-                      onClick={() => setAlertChannel(ch.value)}
-                      className={`rounded-xl cursor-pointer border p-2.5 text-left transition ${
-                        alertChannel === ch.value
-                          ? "border-red-600 bg-red-50/50 dark:bg-red-950/40 text-red-900 dark:text-red-200 ring-1 ring-red-600 font-bold"
-                          : "border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700"
-                      }`}
-                    >
-                      <p className="text-xs font-bold">{ch.label}</p>
-                      <p className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5">{ch.desc}</p>
-                    </button>
-                  ))}
+                <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30 p-3">
+                  <Smartphone size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <div>
+                    <p className="text-xs font-bold text-gray-900 dark:text-white">
+                      SMS direct aux agriculteurs (Befiana SMSko)
+                    </p>
+                    <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                      Routage national multi-opérateurs (Telma, Orange, Airtel)
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -960,8 +1071,8 @@ const FireMonitoring = () => {
                 >
                   {sendingAlerts ? (
                     <>
-                      <span className="animate-spin">🔄</span>
-                      <span>Envoi SMS en cours via mapi.mg...</span>
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Envoi SMS en cours via Befiana SMSko...</span>
                     </>
                   ) : (
                     <>

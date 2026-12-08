@@ -7,10 +7,10 @@ const FireTest = () => {
       try {
         const result = await fireService.getNearbyFires(5);
 
-        console.log("🔥 Feux proches :", result);
+        console.log("Feux proches :", result);
       } catch (error) {
         console.error(
-          "❌ Erreur récupération feux :",
+          "Erreur récupération feux :",
           error.response?.data || error.message
         );
       }

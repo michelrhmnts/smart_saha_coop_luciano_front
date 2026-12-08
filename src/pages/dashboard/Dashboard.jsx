@@ -5,6 +5,7 @@ import { getDashboardReports, downloadReportsCsv } from "../../api/reports";
 import { getCooperatives } from "../../api/cooperatives";
 import { getMyParcels } from "../../api/parcels";
 import { downloadParcelsReportPdf } from "../../utils/parcelsMapPdf";
+import { formatCropName } from "../../constants/crops";
 import bannerImg from "../../assets/dashboard-banner.jpg";
 import toast from "react-hot-toast";
 import {
@@ -44,6 +45,8 @@ import {
   Info,
   Calendar,
   X,
+  HelpCircle,
+  Calculator,
 } from "lucide-react";
 
 // ============================================================================
@@ -111,7 +114,9 @@ const DonutChart = ({
             const val = Number(item.value) || 0;
             if (val === 0) return null;
             const pct = val / total;
-            const strokeDasharray = `${pct * circumference} ${circumference}`;
+            // Garantit un trait SVG minimum visible pour ne pas faire disparaître les petites cultures
+            const dashLength = Math.max(pct * circumference, 2.5);
+            const strokeDasharray = `${dashLength} ${circumference}`;
             const strokeDashoffset = -accumulatedPercent * circumference;
             accumulatedPercent += pct;
 
@@ -150,7 +155,11 @@ const DonutChart = ({
         <div className="flex-1 space-y-2.5 w-full">
           {data.map((item, idx) => {
             const val = Number(item.value) || 0;
-            const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+            const pctVal = total > 0 ? (val / total) * 100 : 0;
+            const pctLabel =
+              pctVal > 0 && pctVal < 1
+                ? "< 1%"
+                : `${Math.round(pctVal)}%`;
             return (
               <div
                 key={idx}
@@ -161,17 +170,17 @@ const DonutChart = ({
                     className="w-3 h-3 rounded-full shrink-0 shadow-xs"
                     style={{ backgroundColor: item.color }}
                   />
-                  <span className="font-medium text-gray-700 truncate">
+                  <span className="font-medium text-gray-700 dark:text-slate-300 truncate">
                     {item.label}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 pl-2 shrink-0">
-                  <span className="font-bold text-gray-900">
+                  <span className="font-bold text-gray-900 dark:text-white">
                     {val}
                     {valueSuffix}
                   </span>
-                  <span className="text-[11px] font-semibold text-gray-400">
-                    ({pct}%)
+                  <span className="text-[11px] font-semibold text-gray-400 dark:text-slate-500">
+                    ({pctLabel})
                   </span>
                 </div>
               </div>
@@ -271,7 +280,7 @@ const Dashboard = () => {
   const [selectedPeriod, setSelectedPeriod] = useState("30d");
   const [selectedCrop, setSelectedCrop] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("");
-  const [showGrowth, setShowGrowth] = useState(true);
+  const [showGrowth, setShowGrowth] = useState(false);
 
   // État des données
   const [cooperativesList, setCooperativesList] = useState([]);
@@ -283,10 +292,39 @@ const Dashboard = () => {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   // Onglet d'analyse actif : "overview" | "bio" | "fires"
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(
+    user?.role === "bio_auditor" ? "bio" : "overview"
+  );
+
+  useEffect(() => {
+    if (user?.role === "bio_auditor") {
+      setActiveTab((prev) => (prev === "overview" ? "bio" : prev));
+    }
+  }, [user?.role]);
 
   // Modal de rapport imprimable / PDF
   const [showPrintModal, setShowPrintModal] = useState(false);
+
+  // Modal explicative des pourcentages d'évolution (KPIs)
+  const [showPercentageModal, setShowPercentageModal] = useState(false);
+
+  // Libellé de la période temporelle sélectionnée
+  const getPeriodLabel = (period) => {
+    switch (period) {
+      case "7d":
+        return "7 derniers jours";
+      case "30d":
+        return "30 derniers jours (1 mois)";
+      case "90d":
+        return "90 derniers jours (Trimestre)";
+      case "1y":
+        return "1 an écoulé";
+      case "all":
+        return "Historique complet";
+      default:
+        return "Période sélectionnée";
+    }
+  };
 
   const email = user?.email || "Utilisateur";
 
@@ -308,7 +346,7 @@ const Dashboard = () => {
         const list = Array.isArray(res) ? res : res?.data || [];
         setCooperativesList(list);
       } catch (err) {
-        console.error("❌ Erreur chargement coopératives :", err);
+        console.error("Erreur chargement coopératives :", err);
       }
     };
     fetchCoops();
@@ -322,7 +360,7 @@ const Dashboard = () => {
         const list = Array.isArray(res) ? res : res?.data || [];
         setParcelsList(list);
       } catch (err) {
-        console.error("❌ Erreur chargement parcelles :", err);
+        console.error("Erreur chargement parcelles :", err);
       }
     };
     fetchParcels();
@@ -342,6 +380,9 @@ const Dashboard = () => {
     if (selectedCrop) {
       result = result.filter(
         (p) =>
+          p.main_crop?.toLowerCase() === selectedCrop.toLowerCase() ||
+          p.second_crop?.toLowerCase() === selectedCrop.toLowerCase() ||
+          p.third_crop?.toLowerCase() === selectedCrop.toLowerCase() ||
           p.crop_type?.toLowerCase() === selectedCrop.toLowerCase() ||
           p.crop?.toLowerCase() === selectedCrop.toLowerCase()
       );
@@ -380,7 +421,7 @@ const Dashboard = () => {
 
       toast.success("Rapport PDF téléchargé avec succès !", { id: "dash-pdf" });
     } catch (err) {
-      console.error("❌ Erreur téléchargement PDF Dashboard :", err);
+      console.error("Erreur téléchargement PDF Dashboard :", err);
       toast.error("Échec du téléchargement du PDF.", { id: "dash-pdf" });
     } finally {
       setDownloadingPdf(false);
@@ -403,7 +444,7 @@ const Dashboard = () => {
       const res = await getDashboardReports(params);
       setReportData(res.data);
     } catch (err) {
-      console.error("❌ Erreur chargement rapports dashboard :", err);
+      console.error("Erreur chargement rapports dashboard :", err);
       setError(
         err.response?.data?.error ||
           "Impossible de charger les statistiques du tableau de bord."
@@ -428,16 +469,21 @@ const Dashboard = () => {
         status: selectedStatus || undefined,
       });
     } catch (err) {
-      console.error("❌ Erreur export CSV :", err);
+      console.error("Erreur export CSV :", err);
       alert("Erreur lors du téléchargement du rapport Excel / CSV.");
     } finally {
       setExporting(false);
     }
   };
 
-  // Liste unique des cultures trouvées dans les coopératives
+  // Liste unique des cultures trouvées dans les parcelles et les coopératives
   const availableCrops = useMemo(() => {
     const crops = new Set();
+    parcelsList.forEach((p) => {
+      if (p.main_crop && p.main_crop.trim()) crops.add(p.main_crop.trim());
+      if (p.second_crop && p.second_crop.trim()) crops.add(p.second_crop.trim());
+      if (p.third_crop && p.third_crop.trim()) crops.add(p.third_crop.trim());
+    });
     cooperativesList.forEach((c) => {
       if (c.main_crop && c.main_crop.trim()) crops.add(c.main_crop.trim());
       if (c.second_crop && c.second_crop.trim()) crops.add(c.second_crop.trim());
@@ -448,31 +494,44 @@ const Dashboard = () => {
         crops.add(cd.crop.trim());
       }
     });
-    return Array.from(crops).sort();
-  }, [cooperativesList, reportData?.crops_distribution]);
+    return Array.from(crops).sort((a, b) => a.localeCompare(b, "fr"));
+  }, [parcelsList, cooperativesList, reportData?.crops_distribution]);
 
   const summary = reportData?.summary;
   const growth = reportData?.growth;
 
-  const renderGrowthBadge = (value) => {
+  const renderGrowthBadge = (value, metricLabel = "") => {
     if (!showGrowth || value === undefined || value === null) return null;
-    const isPositive = value >= 0;
+    const num = Number(value);
+    const isPositive = num >= 0;
+    const isZero = num === 0;
+    const formattedVal = Math.abs(num);
+
+    const tooltipText = `Taux d'évolution (${metricLabel || "Indicateur"}) : ${isPositive ? "+" : "-"}${formattedVal}%\nPar rapport à la période précédente (${getPeriodLabel(selectedPeriod)}).\nFormule : ((Valeur actuelle - Valeur précédente) / Valeur précédente) × 100\nCliquez pour voir l'explication détaillée.`;
+
     return (
-      <span
-        className={`ml-2 inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-          isPositive
-            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-            : "bg-red-50 text-red-700 border border-red-200"
+      <button
+        type="button"
+        onClick={() => setShowPercentageModal(true)}
+        title={tooltipText}
+        className={`ml-2 inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold cursor-pointer transition hover:scale-105 ${
+          isZero
+            ? "bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
+            : isPositive
+            ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-800"
+            : "bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/60 dark:text-red-400 dark:border-red-800"
         }`}
       >
-        {isPositive ? (
-          <TrendingUp className="w-3 h-3 text-emerald-600" />
+        {isZero ? (
+          <span className="text-slate-500 font-bold">±</span>
+        ) : isPositive ? (
+          <TrendingUp className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
         ) : (
-          <TrendingDown className="w-3 h-3 text-red-600" />
+          <TrendingDown className="w-3 h-3 text-red-600 dark:text-red-400" />
         )}
-        {isPositive ? "+" : ""}
-        {value}%
-      </span>
+        {isPositive && !isZero ? "+" : isPositive && isZero ? "+" : "-"}
+        {formattedVal}%
+      </button>
     );
   };
 
@@ -520,7 +579,7 @@ const Dashboard = () => {
   const cropsDonutData = useMemo(() => {
     const list = reportData?.crops_distribution || [];
     return list.slice(0, 6).map((c, idx) => ({
-      label: c.crop ? c.crop.charAt(0).toUpperCase() + c.crop.slice(1) : "Autre",
+      label: c.crop ? formatCropName(c.crop) : "Autre",
       value: Number(c.total_area_ha.toFixed(1)),
       color: CROP_COLORS[idx % CROP_COLORS.length],
     }));
@@ -616,7 +675,7 @@ const Dashboard = () => {
             <span>Filtres de reporting multicritères</span>
           </h2>
           <div className="flex items-center gap-4">
-            {(selectedCooperative || selectedCrop || selectedStatus || selectedPeriod !== "30d") && (
+            {(selectedCooperative || selectedCrop || selectedStatus || selectedPeriod !== "30d" || showGrowth) && (
               <button
                 type="button"
                 onClick={() => {
@@ -624,6 +683,7 @@ const Dashboard = () => {
                   setSelectedCrop("");
                   setSelectedStatus("");
                   setSelectedPeriod("30d");
+                  setShowGrowth(false);
                 }}
                 className="flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition"
               >
@@ -637,14 +697,24 @@ const Dashboard = () => {
                 id="growthToggle"
                 checked={showGrowth}
                 onChange={(e) => setShowGrowth(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300 dark:border-slate-700 text-emerald-600 focus:ring-emerald-500 dark:bg-slate-800"
+                className="h-4 w-4 rounded border-gray-300 dark:border-slate-700 text-emerald-600 focus:ring-emerald-500 dark:bg-slate-800 cursor-pointer"
               />
               <label
                 htmlFor="growthToggle"
-                className="cursor-pointer text-xs font-medium text-gray-600 dark:text-slate-300"
+                className="cursor-pointer text-xs font-medium text-gray-600 dark:text-slate-300 flex items-center gap-1.5"
               >
-                Comparer avec période précédente
+                <span>Comparer avec période précédente</span>
               </label>
+
+              <button
+                type="button"
+                onClick={() => setShowPercentageModal(true)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-gray-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 hover:border-emerald-300 transition"
+                title="Comprendre le calcul et la formule des pourcentages d'évolution"
+              >
+                <HelpCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                <span>Explication des %</span>
+              </button>
             </div>
           </div>
         </div>
@@ -712,7 +782,7 @@ const Dashboard = () => {
               <option value="" className="dark:bg-slate-800">Toutes les cultures</option>
               {availableCrops.map((cr) => (
                 <option key={cr} value={cr} className="dark:bg-slate-800">
-                  {cr}
+                  {formatCropName(cr)}
                 </option>
               ))}
             </select>
@@ -739,6 +809,33 @@ const Dashboard = () => {
             </select>
           </div>
         </div>
+
+        {/* Encart explicatif contextuel des pourcentages d'évolution */}
+        {/* {showGrowth && (
+          <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 px-4 py-2.5 text-xs">
+            <div className="flex items-start sm:items-center gap-2.5 text-gray-700 dark:text-slate-300">
+              <Info className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
+              <div>
+                <span className="font-bold text-gray-900 dark:text-white mr-1.5">
+                  Signification des pourcentages :
+                </span>
+                <span className="text-gray-600 dark:text-slate-300">
+                  Taux d'évolution par rapport à la période précédente ({getPeriodLabel(selectedPeriod)}).
+                  Formule : <code className="bg-white dark:bg-slate-800 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">((Actuelle − Précédente) / Précédente) × 100</code>
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowPercentageModal(true)}
+              className="inline-flex cursor-pointer items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 shrink-0 self-end sm:self-auto"
+            >
+              <span>Détails & Exemples</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )} */}
       </section>
 
       {/* Message d'erreur avec bouton de réessai */}
@@ -808,7 +905,7 @@ const Dashboard = () => {
               <span className="text-2xl font-black text-gray-900 dark:text-white tracking-tight">
                 {loading ? "..." : summary?.farmers?.total ?? 0}
               </span>
-              {renderGrowthBadge(growth?.farmers)}
+              {renderGrowthBadge(growth?.farmers, "Producteurs")}
             </div>
             <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
               {summary?.farmers?.female_percentage ?? 0}% femmes
@@ -832,7 +929,7 @@ const Dashboard = () => {
               <span className="text-2xl font-black text-gray-900 dark:text-white tracking-tight">
                 {loading ? "..." : summary?.parcels?.total ?? 0}
               </span>
-              {renderGrowthBadge(growth?.parcels)}
+              {renderGrowthBadge(growth?.parcels, "Parcelles géolocalisées")}
             </div>
             <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
               Moy. {summary?.parcels?.avg_area_ha ?? 0} ha/parcelle
@@ -856,7 +953,7 @@ const Dashboard = () => {
               <span className="text-2xl font-black text-gray-900 dark:text-white tracking-tight">
                 {loading ? "..." : `${summary?.parcels?.total_area_ha ?? 0} ha`}
               </span>
-              {renderGrowthBadge(growth?.area)}
+              {renderGrowthBadge(growth?.area, "Superficie totale")}
             </div>
             <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
               Cartographiée SIG
@@ -880,7 +977,7 @@ const Dashboard = () => {
               <span className="text-2xl font-black text-emerald-700 dark:text-emerald-400 tracking-tight">
                 {loading ? "..." : `${summary?.bio_audits?.compliance_rate ?? 0}%`}
               </span>
-              {renderGrowthBadge(growth?.audits)}
+              {renderGrowthBadge(growth?.audits, "Conformité Bio")}
             </div>
             <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
               {summary?.bio_audits?.compliant ?? 0} conformes / {summary?.bio_audits?.total ?? 0}
@@ -993,9 +1090,9 @@ const Dashboard = () => {
             ONGLET 1 : Vue d'ensemble & Cultures (Diagramme circulaire + Liste)
         ------------------------------------------------------------------ */}
         {activeTab === "overview" && (
-          <div className="grid gap-6 lg:grid-cols-3">
+          <div className="grid gap-6 lg:grid-cols-3 items-start">
             {/* Diagramme circulaire Répartition par culture */}
-            <div className="rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm lg:col-span-1">
+            <div className="rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm lg:col-span-1 self-start">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <div className="p-2 bg-emerald-50 dark:bg-emerald-950/60 rounded-xl text-emerald-700 dark:text-emerald-400">
@@ -1006,7 +1103,7 @@ const Dashboard = () => {
                       Répartition par culture
                     </h3>
                     <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                      Surfaces cumulées (hectares)
+                      Surfaces des parcelles (hectares)
                     </p>
                   </div>
                 </div>
@@ -1026,54 +1123,70 @@ const Dashboard = () => {
 
               {/* Détails par filière */}
               <div className="mt-6 border-t border-gray-100 dark:border-slate-800 pt-4 space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">
-                  Détail par parcelle
-                </h4>
-                {(reportData?.crops_distribution || []).map((item, idx) => {
-                  const totalArea = summary?.parcels?.total_area_ha || 1;
-                  const pct = Math.min(
-                    100,
-                    Math.round((item.total_area_ha / totalArea) * 100)
-                  );
-                  return (
-                    <div key={item.crop} className="space-y-1">
-                      <div className="flex justify-between text-xs font-semibold text-gray-700 dark:text-slate-300">
-                        <span className="capitalize flex items-center gap-1.5">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+                    Détail par parcelle
+                  </h4>
+                  <span className="text-[11px] font-medium text-gray-400 dark:text-slate-500">
+                    {(reportData?.crops_distribution || []).reduce(
+                      (acc, item) => acc + (item.parcels_count || 0),
+                      0
+                    )}{" "}
+                    parcelle(s)
+                  </span>
+                </div>
+
+                {(reportData?.crops_distribution || []).length === 0 ? (
+                  <p className="py-4 text-center text-xs text-gray-400 dark:text-slate-500">
+                    Aucune culture enregistrée sur les parcelles.
+                  </p>
+                ) : (
+                  (reportData?.crops_distribution || []).map((item, idx) => {
+                    const totalArea = summary?.parcels?.total_area_ha || 1;
+                    const pctVal = (item.total_area_ha / totalArea) * 100;
+                    const pct = Math.min(100, Math.round(pctVal));
+                    const pctLabel = pctVal > 0 && pctVal < 1 ? "< 1%" : `${pct}%`;
+                    const barWidth = pctVal > 0 && pctVal < 1 ? 2 : pct;
+                    return (
+                      <div key={item.crop} className="space-y-1">
+                        <div className="flex justify-between text-xs font-semibold text-gray-700 dark:text-slate-300">
+                          <span className="flex items-center gap-1.5">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
+                              style={{
+                                backgroundColor:
+                                  CROP_COLORS[idx % CROP_COLORS.length],
+                              }}
+                            />
+                            {formatCropName(item.crop)}
+                          </span>
+                          <span>
+                            {item.total_area_ha.toFixed(1)} ha ({pctLabel})
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
                             style={{
+                              width: `${barWidth}%`,
                               backgroundColor:
                                 CROP_COLORS[idx % CROP_COLORS.length],
                             }}
                           />
-                          {item.crop}
-                        </span>
-                        <span>
-                          {item.total_area_ha.toFixed(1)} ha ({pct}%)
-                        </span>
+                        </div>
+                        <div className="text-[10px] text-gray-400 dark:text-slate-500">
+                          {item.parcels_count} parcelle(s) réparties sur{" "}
+                          {item.cooperatives_count} coopérative(s)
+                        </div>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor:
-                              CROP_COLORS[idx % CROP_COLORS.length],
-                          }}
-                        />
-                      </div>
-                      <div className="text-[10px] text-gray-400 dark:text-slate-500">
-                        {item.parcels_count} parcelle(s) réparties sur{" "}
-                        {item.cooperatives_count} coopérative(s)
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
             </div>
 
             {/* Bilan par coopérative */}
-            <div className="rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm lg:col-span-2">
+            <div className="rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm lg:col-span-2 self-start">
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="p-2 bg-emerald-50 dark:bg-emerald-950/60 rounded-xl text-emerald-700 dark:text-emerald-400">
@@ -1852,6 +1965,148 @@ const Dashboard = () => {
                   )}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. Modal explicative des pourcentages d'évolution (KPIs) */}
+      {showPercentageModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 p-6 sm:p-7 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
+                  <TrendingUp className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                    Explication des pourcentages d'évolution (KPIs)
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-slate-400">
+                    Comprendre le calcul, la formule et la signification des variations du tableau de bord
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPercentageModal(false)}
+                className="rounded-xl p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* 1. Définition générale */}
+            <div className="rounded-2xl border border-emerald-100 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 text-xs text-gray-700 dark:text-slate-300 space-y-2">
+              <p className="font-bold text-gray-900 dark:text-white text-sm">
+                📌 Que représentent ces badges de pourcentage ?
+              </p>
+              <p>
+                Ces badges représentent le <strong>taux d'évolution (variation relative en pourcentage)</strong> de chaque indicateur par rapport à la période précédente, lorsque l'option <em>« Comparer avec période précédente »</em> est cochée.
+              </p>
+              <p className="text-gray-600 dark:text-slate-400">
+                Période actuellement configurée : <strong className="text-emerald-700 dark:text-emerald-400">{getPeriodLabel(selectedPeriod)}</strong>. Le système compare ainsi les données de cette période avec celles de la période immédiatement antérieure de même durée.
+              </p>
+            </div>
+
+            {/* 2. La formule mathématique */}
+            <div className="rounded-2xl border border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/60 p-4 text-xs space-y-2">
+              <p className="font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+                <Calculator className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Formule mathématique utilisée :</span>
+              </p>
+              <div className="flex items-center justify-center p-3 rounded-xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 font-mono text-xs sm:text-sm font-bold text-gray-900 dark:text-white shadow-2xs text-center">
+                <span>Évolution (%) = </span>
+                <span className="mx-2 text-emerald-700 dark:text-emerald-400">
+                  ((Valeur actuelle − Valeur précédente) / Valeur précédente) × 100
+                </span>
+              </div>
+            </div>
+
+            {/* 3. Guide d'interprétation des valeurs (Exemples concrets) */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                Interprétation des cas concrets (Utile pour vos présentations / soutenance)
+              </h4>
+
+              <div className="grid gap-2.5 sm:grid-cols-3 text-xs">
+                {/* Cas +0% */}
+                <div className="rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-1.5 shadow-2xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+                      +0%
+                    </span>
+                    <span className="font-bold text-gray-900 dark:text-white">Stabilité totale</span>
+                  </div>
+                  <p className="text-[11px] text-gray-600 dark:text-slate-400">
+                    La valeur actuelle est strictement identique à celle de la période passée.
+                  </p>
+                  <p className="text-[10px] text-gray-500 dark:text-slate-500 italic">
+                    Ex: 2 producteurs actuels vs 2 producteurs au mois précédent : ((2 − 2) / 2) = 0%.
+                  </p>
+                </div>
+
+                {/* Cas +X% */}
+                <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/30 dark:bg-emerald-950/20 p-3.5 space-y-1.5 shadow-2xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-800">
+                      <TrendingUp className="w-3 h-3" />
+                      +X%
+                    </span>
+                    <span className="font-bold text-emerald-800 dark:text-emerald-300">Croissance / Hausse</span>
+                  </div>
+                  <p className="text-[11px] text-gray-600 dark:text-slate-400">
+                    Progression de l'activité, nouvelles parcelles ajoutées ou taux en hausse.
+                  </p>
+                  <p className="text-[10px] text-gray-500 dark:text-slate-500 italic">
+                    Ex: +33,3% ou +402,9% signifie une forte augmentation du volume traité.
+                  </p>
+                </div>
+
+                {/* Cas -X% */}
+                <div className="rounded-xl border border-red-200 dark:border-red-800/60 bg-red-50/30 dark:bg-red-950/20 p-3.5 space-y-1.5 shadow-2xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/60 dark:text-red-400 dark:border-red-800">
+                      <TrendingDown className="w-3 h-3" />
+                      -X%
+                    </span>
+                    <span className="font-bold text-red-800 dark:text-red-300">Baisse / Repli</span>
+                  </div>
+                  <p className="text-[11px] text-gray-600 dark:text-slate-400">
+                    Moins d'enregistrements réalisés sur cette période par rapport à la précédente.
+                  </p>
+                  <p className="text-[10px] text-gray-500 dark:text-slate-500 italic">
+                    Ex: -33,3% indique un ralentissement des ajouts par rapport au mois précédent.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Détail par indicateur de SmartSahaBio */}
+            <div className="rounded-2xl border border-gray-200 dark:border-slate-800 p-4 text-xs space-y-2">
+              <h4 className="font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+                <HelpCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Indicateurs du tableau de bord suivis :</span>
+              </h4>
+              <ul className="list-disc list-inside space-y-1 text-gray-600 dark:text-slate-300">
+                <li><strong>Adhérents (Producteurs) :</strong> Mesure l'évolution du nombre de producteurs inscrits.</li>
+                <li><strong>Parcelles géolocalisées :</strong> Mesure l'évolution du nombre de parcelles cartographiées.</li>
+                <li><strong>Superficie totale :</strong> Mesure la variation de la surface totale couverte en hectares.</li>
+                <li><strong>Audit Bio (Conformité UE) :</strong> Mesure la variation du taux moyen de conformité des audits biologiques.</li>
+              </ul>
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-end border-t border-gray-100 dark:border-slate-800 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowPercentageModal(false)}
+                className="cursor-pointer rounded-xl bg-emerald-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 transition"
+              >
+                Fermer l'aide
+              </button>
             </div>
           </div>
         </div>

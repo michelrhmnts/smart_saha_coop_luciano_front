@@ -25,6 +25,7 @@ import {
   Info,
   Eye,
   Calendar,
+  Globe,
 } from "lucide-react";
 import {
   getAdminUsers,
@@ -575,8 +576,9 @@ const UsersManagement = () => {
                             </span>
                           )
                         ) : u.role === "bio_auditor" ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200/60 dark:border-amber-800/50">
-                            🌐 Transversal (Toutes)
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200/60 dark:border-amber-800/50">
+                            <Globe size={11} className="shrink-0" />
+                            <span>Transversal (Toutes)</span>
                           </span>
                         ) : u.role === "admin" ? (
                           <span className="text-xs text-purple-700 dark:text-purple-400 font-medium">
@@ -1064,7 +1066,7 @@ const UsersManagement = () => {
                       <span>Environnement / Plateforme</span>
                     </div>
                     <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                      {isWebRole ? "🌐 Plateforme Web (Gestion)" : "📱 Application Mobile (Terrain)"}
+                      {isWebRole ? "Plateforme Web (Gestion)" : "Application Mobile (Terrain)"}
                     </p>
                   </div>
 

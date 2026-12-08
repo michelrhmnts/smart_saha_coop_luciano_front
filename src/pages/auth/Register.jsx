@@ -34,10 +34,10 @@ const Register = () => {
   const { register, verifyEmail } = useAuth();
   const { isDark, toggleTheme } = useTheme();
 
-  const OTP_LENGTH = 6;
+  const [otpLength, setOtpLength] = useState(6);
   const [step, setStep] = useState("form"); // "form" | "verify"
   const [verificationEmail, setVerificationEmail] = useState("");
-  const [otp, setOtp] = useState(Array(OTP_LENGTH).fill(""));
+  const [otp, setOtp] = useState(Array(6).fill(""));
   const [otpLoading, setOtpLoading] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [countdown, setCountdown] = useState(0);
@@ -94,12 +94,12 @@ const Register = () => {
     setOtp(newOtp);
     if (error) setError("");
 
-    if (digit && index < OTP_LENGTH - 1) {
+    if (digit && index < otpLength - 1) {
       inputRefs.current[index + 1]?.focus();
     }
 
     // Si tous les chiffres sont saisis, valider automatiquement
-    if (digit && index === OTP_LENGTH - 1 && newOtp.every((d) => d !== "")) {
+    if (digit && index === otpLength - 1 && newOtp.every((d) => d !== "")) {
       handleVerifyOtp(newOtp.join(""));
     }
   };
@@ -112,18 +112,23 @@ const Register = () => {
 
   const handleOtpPaste = (e) => {
     e.preventDefault();
-    const pasted = e.clipboardData
+    const rawPasted = e.clipboardData
       .getData("text")
-      .replace(/\D/g, "")
-      .slice(0, OTP_LENGTH);
-    if (!pasted) return;
+      .replace(/\D/g, "");
+    if (!rawPasted) return;
 
+    const targetLen = rawPasted.length >= 8 ? 8 : 6;
+    if (targetLen !== otpLength) {
+      setOtpLength(targetLen);
+    }
+
+    const pasted = rawPasted.slice(0, targetLen);
     const newOtp = pasted.split("");
-    while (newOtp.length < OTP_LENGTH) newOtp.push("");
+    while (newOtp.length < targetLen) newOtp.push("");
     setOtp(newOtp);
     if (error) setError("");
 
-    if (pasted.length === OTP_LENGTH) {
+    if (pasted.length === targetLen) {
       handleVerifyOtp(pasted);
     } else {
       inputRefs.current[pasted.length]?.focus();
@@ -132,8 +137,8 @@ const Register = () => {
 
   const handleVerifyOtp = async (codeOverride) => {
     const code = codeOverride || otp.join("");
-    if (code.length < OTP_LENGTH) {
-      const msg = `Veuillez saisir les ${OTP_LENGTH} chiffres du code.`;
+    if (code.length < otpLength) {
+      const msg = `Veuillez saisir les ${otpLength} chiffres du code.`;
       setError(msg);
       toast.error(msg);
       return;
@@ -177,7 +182,7 @@ const Register = () => {
         res.message || "Un nouveau code a été envoyé à votre adresse e-mail."
       );
       setCountdown(60);
-      setOtp(Array(OTP_LENGTH).fill(""));
+      setOtp(Array(otpLength).fill(""));
       setTimeout(() => {
         inputRefs.current[0]?.focus();
       }, 50);
@@ -447,11 +452,47 @@ const Register = () => {
                     Vérifiez votre e-mail
                   </h2>
                   <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Un code de confirmation à 6 chiffres a été envoyé à l'adresse :
+                    Un code de confirmation à {otpLength} chiffres a été envoyé à l'adresse :
                   </p>
                   <p className="mt-1 font-semibold text-emerald-700 dark:text-emerald-400 text-sm break-all">
                     {verificationEmail}
                   </p>
+                </div>
+
+                {/* Sélecteur de format 6 ou 8 chiffres */}
+                <div className="flex justify-center items-center gap-2 mt-4 text-xs text-slate-500 dark:text-slate-400">
+                  <span>Format du code :</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOtpLength(6);
+                      setOtp(Array(6).fill(""));
+                      setError("");
+                    }}
+                    className={`px-2 py-0.5 rounded text-xs transition-colors ${
+                      otpLength === 6
+                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 font-semibold"
+                        : "hover:text-slate-700 dark:hover:text-slate-300 underline"
+                    }`}
+                  >
+                    6 chiffres
+                  </button>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOtpLength(8);
+                      setOtp(Array(8).fill(""));
+                      setError("");
+                    }}
+                    className={`px-2 py-0.5 rounded text-xs transition-colors ${
+                      otpLength === 8
+                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 font-semibold"
+                        : "hover:text-slate-700 dark:hover:text-slate-300 underline"
+                    }`}
+                  >
+                    8 chiffres
+                  </button>
                 </div>
 
                 {/* Alerte d'Erreur */}
@@ -465,8 +506,8 @@ const Register = () => {
                   </div>
                 )}
 
-                {/* Grille de saisie des 6 chiffres */}
-                <div className="flex justify-center items-center gap-2 sm:gap-3 my-6">
+                {/* Grille de saisie des chiffres */}
+                <div className="flex justify-center items-center gap-1.5 sm:gap-2.5 my-6 flex-wrap">
                   {otp.map((digit, index) => (
                     <input
                       key={index}
@@ -479,7 +520,11 @@ const Register = () => {
                       onKeyDown={(e) => handleOtpKeyDown(index, e)}
                       onPaste={handleOtpPaste}
                       disabled={otpLoading}
-                      className="w-10 h-13 sm:w-12 sm:h-14 text-center text-xl sm:text-2xl font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none transition-all shadow-xs disabled:opacity-50"
+                      className={`${
+                        otpLength === 8
+                          ? "w-8.5 h-12 sm:w-10 sm:h-13 text-lg sm:text-xl"
+                          : "w-10 h-13 sm:w-12 sm:h-14 text-xl sm:text-2xl"
+                      } text-center font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none transition-all shadow-xs disabled:opacity-50`}
                     />
                   ))}
                 </div>

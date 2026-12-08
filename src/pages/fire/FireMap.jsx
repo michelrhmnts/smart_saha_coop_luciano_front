@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, Fragment } from "react";
+import { Flame, Smartphone } from "lucide-react";
 import {
   getParcel,
   getMyParcels,
@@ -28,12 +29,13 @@ const createFireIcon = (frp = 0) => {
 
   const size = isHigh ? 38 : isMed ? 32 : 28;
   const haloColor = isHigh ? "rgba(220, 38, 38, 0.45)" : isMed ? "rgba(234, 88, 12, 0.35)" : "rgba(245, 158, 11, 0.25)";
+  const flameColor = isHigh ? "#dc2626" : isMed ? "#ea580c" : "#d97706";
+  const iconW = Math.round(size * 0.58);
 
   return new L.DivIcon({
     className: "",
     html: `
       <div style="
-        font-size: ${size - 6}px;
         width: ${size}px;
         height: ${size}px;
         display: flex;
@@ -45,7 +47,9 @@ const createFireIcon = (frp = 0) => {
         animation: pulse 2s infinite ease-in-out;
         cursor: pointer;
       ">
-        🔥
+        <svg width="${iconW}" height="${iconW}" viewBox="0 0 24 24" fill="${flameColor}" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>
+        </svg>
       </div>
     `,
     iconSize: [size, size],
@@ -72,7 +76,7 @@ const normalizeGeometry = (parcel) => {
     try {
       geometry = JSON.parse(geometry);
     } catch (error) {
-      console.error("❌ Impossible de parser la géométrie :", error);
+      console.error("Impossible de parser la géométrie :", error);
       return null;
     }
   }
@@ -257,7 +261,7 @@ const FitMapToData = ({ fires, parcels }) => {
         maxZoom: 14,
       });
     } catch (error) {
-      console.error("❌ Erreur ajustement carte :", error);
+      console.error("Erreur ajustement carte :", error);
     }
   }, [fires, parcels, map]);
 
@@ -358,7 +362,7 @@ const FireMap = ({
         }
       } catch (error) {
         console.error(
-          "❌ Erreur chargement parcelles :",
+          "Erreur chargement parcelles :",
           error.response?.data || error.message
         );
         if (mounted) setParcels([]);
@@ -725,7 +729,7 @@ const FireMap = ({
                   <div className="min-w-[270px] text-sm">
                     <div className="mb-2 flex items-center justify-between border-b pb-2">
                       <h3 className="flex items-center gap-1.5 font-bold text-red-700">
-                        {/* <span>🔥</span> */}
+                        {/* <span></span> */}
                         <span>Foyer de chaleur actif</span>
                       </h3>
                       <span className="rounded bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
@@ -820,8 +824,8 @@ const FireMap = ({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm">🔥</span>
-            <span className="text-gray-700 dark:text-slate-300">Foyer de feu actif (NASA)</span>
+            <Flame className="w-4 h-4 text-red-500 shrink-0" />
+            <span className="text-gray-700 dark:text-slate-300">Foyer actif (NASA FIRMS)</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="h-3 w-3 rounded-full border border-dashed border-red-500 bg-red-200 opacity-60"></span>
@@ -929,10 +933,11 @@ const ParcelPopup = ({
             <span className="text-gray-500">Téléphone mobile :</span>
             <a
               href={`tel:${farmer.phone}`}
-              className="font-mono font-bold text-emerald-700 hover:underline"
+              className="font-mono font-bold text-emerald-700 hover:underline inline-flex items-center gap-1"
               title="Appeler ou envoyer un SMS"
             >
-              📱 {farmer.phone}
+              <Smartphone size={12} className="shrink-0" />
+              <span>{farmer.phone}</span>
             </a>
           </div>
         )}

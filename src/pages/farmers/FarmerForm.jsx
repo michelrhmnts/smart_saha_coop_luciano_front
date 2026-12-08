@@ -778,8 +778,9 @@ function FarmerForm() {
                 placeholder="Ex : 0341234567 ou 032..., 033..., 038..."
                 className="w-full rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-green-500/20"
               />
-              <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
-                📱 Requis pour recevoir les alertes incendie par SMS (sms.mg - Telma / Orange / Airtel)
+              <p className="mt-1 text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1.5">
+                <Smartphone size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>Requis pour recevoir les alertes incendie par SMS (SMSko / Befiana Cloud - Telma / Orange / Airtel)</span>
               </p>
             </div>
 
@@ -864,21 +865,31 @@ function FarmerForm() {
             </div>
 
             {/* HANDICAP */}
-
-            <div className="flex items-center">
-              <label className="flex cursor-pointer items-center gap-3">
-                <input
-                  type="checkbox"
-                  name="handicap"
-                  checked={form.handicap}
-                  onChange={handleChange}
-                  className="h-4 w-4 rounded border-gray-300 dark:border-slate-700 text-green-700 focus:ring-green-600 dark:bg-slate-800"
-                />
-
-                <span className="text-sm text-gray-700 dark:text-slate-300">
-                  Personne en situation de handicap
-                </span>
+            <div>
+              <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-slate-300">
+                Situation de handicap
               </label>
+
+              <div className="rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800/40 p-3">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    name="handicap"
+                    checked={form.handicap}
+                    onChange={handleChange}
+                    className="mt-0.5 h-4 w-4 rounded border-gray-300 dark:border-slate-700 text-green-700 focus:ring-green-600 dark:bg-slate-800"
+                  />
+
+                  <div>
+                    <span className="text-sm font-medium text-gray-800 dark:text-slate-200">
+                      L'exploitant(e) / agriculteur(trice) est en situation de handicap
+                    </span>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
+                      Cette mention s'applique directement à l'agriculteur(trice) principal(e) et non aux autres membres du foyer.
+                    </p>
+                  </div>
+                </label>
+              </div>
             </div>
           </div>
         </div>

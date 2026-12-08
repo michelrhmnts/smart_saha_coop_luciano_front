@@ -11,6 +11,9 @@ import {
     AlertCircle,
     Building2,
     LogIn,
+    Smartphone,
+    Filter,
+    X,
 } from "lucide-react";
 
 import {
@@ -47,6 +50,9 @@ const Farmers = () => {
 
     const [error, setError] = useState("");
     const [search, setSearch] = useState("");
+    const [genderFilter, setGenderFilter] = useState("");
+    const [birthYearFilter, setBirthYearFilter] = useState("");
+    const [maritalStatusFilter, setMaritalStatusFilter] = useState("");
 
     const [showDeleteModal, setShowDeleteModal] =
         useState(false);
@@ -209,42 +215,81 @@ const Farmers = () => {
     }, [cooperatives, cooperativeId]);
 
     // ============================================================
-    // RECHERCHE
+    // ANNÉES DE NAISSANCE DISPONIBLES
+    // ============================================================
+
+    const availableBirthYears = useMemo(() => {
+        const years = new Set();
+        farmers.forEach((farmer) => {
+            const yr =
+                farmer.year_of_birth ||
+                (farmer.birth_date ? new Date(farmer.birth_date).getFullYear() : null);
+            if (yr && !isNaN(yr)) {
+                years.add(Number(yr));
+            }
+        });
+        return Array.from(years).sort((a, b) => b - a);
+    }, [farmers]);
+
+    // ============================================================
+    // FILTRES & RECHERCHE
     // ============================================================
 
     const filteredFarmers = useMemo(() => {
-        const value = search.trim().toLowerCase();
-
-        if (!value) {
-            return farmers;
-        }
+        const searchVal = search.trim().toLowerCase();
 
         return farmers.filter((farmer) => {
-            return (
-                farmer.full_name
-                    ?.toLowerCase()
-                    .includes(value) ||
-                farmer.id_card
-                    ?.toLowerCase()
-                    .includes(value) ||
-                farmer.phone
-                    ?.toLowerCase()
-                    .includes(value) ||
-                farmer.gender
-                    ?.toLowerCase()
-                    .includes(value) ||
-                farmer.marital_status
-                    ?.toLowerCase()
-                    .includes(value) ||
-                farmer.status
-                    ?.toLowerCase()
-                    .includes(value) ||
-                farmer.cooperative?.name
-                    ?.toLowerCase()
-                    .includes(value)
-            );
+            // Filtre par sexe
+            if (genderFilter) {
+                const g = (farmer.gender || "").toLowerCase();
+                if (g !== genderFilter.toLowerCase()) return false;
+            }
+
+            // Filtre par date / année de naissance
+            if (birthYearFilter) {
+                const fYear = String(
+                    farmer.year_of_birth ||
+                    (farmer.birth_date ? new Date(farmer.birth_date).getFullYear() : "")
+                );
+                if (fYear !== String(birthYearFilter)) return false;
+            }
+
+            // Filtre par situation familiale
+            if (maritalStatusFilter) {
+                const ms = (farmer.marital_status || "").toLowerCase();
+                if (ms !== maritalStatusFilter.toLowerCase()) return false;
+            }
+
+            // Recherche textuelle
+            if (searchVal) {
+                const fullName = farmer.full_name?.toLowerCase() || "";
+                const idCard = farmer.id_card?.toLowerCase() || "";
+                const phone = farmer.phone?.toLowerCase() || "";
+                const coopName = farmer.cooperative?.name?.toLowerCase() || "";
+                if (
+                    !fullName.includes(searchVal) &&
+                    !idCard.includes(searchVal) &&
+                    !phone.includes(searchVal) &&
+                    !coopName.includes(searchVal)
+                ) {
+                    return false;
+                }
+            }
+
+            return true;
         });
-    }, [farmers, search]);
+    }, [farmers, search, genderFilter, birthYearFilter, maritalStatusFilter]);
+
+    const hasActiveFilters = Boolean(
+        search || genderFilter || birthYearFilter || maritalStatusFilter
+    );
+
+    const resetFilters = () => {
+        setSearch("");
+        setGenderFilter("");
+        setBirthYearFilter("");
+        setMaritalStatusFilter("");
+    };
 
     // ============================================================
     // SUPPRESSION
@@ -401,120 +446,141 @@ const Farmers = () => {
         <div className="space-y-6">
 
             {/* ======================================================
-                EN-TÊTE
+                BARRE D'ACTION ET FILTRES
             ======================================================= */}
 
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-
-                <div>
-                    <div className="flex items-center gap-3">
-
-
-                        <div className="flex flex-col gap-3 md:flex-row md:items-center">
-
-                            <div className="flex-1">
-
-                                <select
-                                    value={cooperativeId}
-                                    onChange={
-                                        handleCooperativeChange
-                                    }
-                                    disabled={
-                                        loadingCooperatives
-                                    }
-                                    className="w-full cursor-pointer rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm text-gray-700 dark:text-slate-200 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-green-100 dark:focus:ring-emerald-950 disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-slate-800"
-                                >
-
-                                    <option value="">
-                                        {loadingCooperatives
-                                            ? "Chargement des coopératives..."
-                                            : "Toutes les coopératives"}
-                                    </option>
-
-                                    {cooperatives.map(
-                                        (cooperative) => (
-                                            <option
-                                                key={
-                                                    cooperative.uuid
-                                                }
-                                                value={
-                                                    cooperative.uuid
-                                                }
-                                            >
-                                                {cooperative.name}
-                                            </option>
-                                        )
-                                    )}
-
-                                </select>
-
-                            </div>
-
-                        </div>
-
-                        <div className="relative">
-
-                            <Search
-                                size={19}
-                                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500"
-                            />
-
-                            <input
-                                type="text"
-                                value={search}
-                                onChange={(event) =>
-                                    setSearch(
-                                        event.target.value
-                                    )
-                                }
-                                placeholder="Rechercher un agriculteur..."
-                                className="w-full rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 py-2.5 pl-10 pr-4 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-green-100 dark:focus:ring-emerald-950"
-                            />
-
-                        </div>
-
-                        {/* {selectedCooperative ? (
-                            <div className="mt-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
-                                <span className="font-medium">
-                                    Coopérative sélectionnée :
-                                </span>{" "}
-                                {selectedCooperative.name}
-                            </div>
-                        ) : (
-                            <div className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">
-                                <span className="font-medium">
-                                    Filtre :
-                                </span>{" "}
-                                Toutes les coopératives ({farmers.length} agriculteur{farmers.length > 1 ? "s" : ""})
-                            </div>
-                        )} */}
-
-
-
+            <div className="rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    {/* Recherche textuelle */}
+                    <div className="relative flex-1 max-w-md">
+                        <Search
+                            size={18}
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500"
+                        />
+                        <input
+                            type="text"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Rechercher par nom, CIN, téléphone..."
+                            className="w-full rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 py-2 pl-9 pr-4 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-green-100 dark:focus:ring-emerald-950"
+                        />
                     </div>
 
+                    {!isBioAuditor && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                navigate(
+                                    cooperativeId
+                                        ? `/farmers/new?cooperative_id=${cooperativeId}`
+                                        : `/farmers/new`
+                                )
+                            }
+                            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-green-700 dark:bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-green-800 dark:hover:bg-emerald-700 shrink-0"
+                        >
+                            <Plus size={18} />
+                            Nouvel agriculteur
+                        </button>
+                    )}
                 </div>
 
-                {!isBioAuditor ? (
-                    <button
-                        type="button"
-                        onClick={() =>
-                            navigate(
-                                cooperativeId
-                                    ? `/farmers/new?cooperative_id=${cooperativeId}`
-                                    : `/farmers/new`
-                            )
-                        }
-                        className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-green-700 dark:bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-green-800 dark:hover:bg-emerald-700"
-                    >
-                        <Plus size={18} />
+                {/* Grille des filtres : Coopérative, Sexe, Date/Année de naissance, Situation familiale */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-gray-100 dark:border-slate-800/80">
+                    {/* Filtre Coopérative */}
+                    <div>
+                        <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">
+                            Coopérative
+                        </label>
+                        <select
+                            value={cooperativeId}
+                            onChange={handleCooperativeChange}
+                            disabled={loadingCooperatives}
+                            className="w-full cursor-pointer rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-700 dark:text-slate-200 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-1 focus:ring-green-100 dark:focus:ring-emerald-950 disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-slate-800"
+                        >
+                            <option value="">
+                                {loadingCooperatives
+                                    ? "Chargement des coopératives..."
+                                    : "Toutes les coopératives"}
+                            </option>
+                            {cooperatives.map((cooperative) => (
+                                <option key={cooperative.uuid} value={cooperative.uuid}>
+                                    {cooperative.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
 
-                        Nouvel agriculteur
-                    </button>
-                ) : (
-                    <></>
+                    {/* Filtre Sexe */}
+                    <div>
+                        <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">
+                            Sexe
+                        </label>
+                        <select
+                            value={genderFilter}
+                            onChange={(e) => setGenderFilter(e.target.value)}
+                            className="w-full cursor-pointer rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-700 dark:text-slate-200 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-1 focus:ring-green-100 dark:focus:ring-emerald-950"
+                        >
+                            <option value="">Tous les sexes</option>
+                            <option value="male">Homme</option>
+                            <option value="female">Femme</option>
+                            <option value="other">Autre</option>
+                        </select>
+                    </div>
+
+                    {/* Filtre Date / Année de naissance */}
+                    <div>
+                        <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">
+                            Date / Année de naissance
+                        </label>
+                        <select
+                            value={birthYearFilter}
+                            onChange={(e) => setBirthYearFilter(e.target.value)}
+                            className="w-full cursor-pointer rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-700 dark:text-slate-200 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-1 focus:ring-green-100 dark:focus:ring-emerald-950"
+                        >
+                            <option value="">Toutes les années</option>
+                            {availableBirthYears.map((yr) => (
+                                <option key={yr} value={yr}>
+                                    {yr}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* Filtre Situation familiale */}
+                    <div>
+                        <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">
+                            Situation familiale
+                        </label>
+                        <select
+                            value={maritalStatusFilter}
+                            onChange={(e) => setMaritalStatusFilter(e.target.value)}
+                            className="w-full cursor-pointer rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-gray-700 dark:text-slate-200 outline-none transition focus:border-green-600 dark:focus:border-emerald-500 focus:ring-1 focus:ring-green-100 dark:focus:ring-emerald-950"
+                        >
+                            <option value="">Toutes les situations</option>
+                            <option value="single">Célibataire</option>
+                            <option value="married">Marié(e)</option>
+                            <option value="divorced">Divorcé(e)</option>
+                            <option value="widowed">Veuf / Veuve</option>
+                        </select>
+                    </div>
+                </div>
+
+                {/* Récapitulatif et bouton réinitialiser */}
+                {hasActiveFilters && (
+                    <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-slate-800/60 text-xs text-gray-500 dark:text-slate-400">
+                        <span>
+                            {filteredFarmers.length} agriculteur{filteredFarmers.length > 1 ? "s" : ""} trouvé{filteredFarmers.length > 1 ? "s" : ""}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={resetFilters}
+                            className="cursor-pointer inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                        >
+                            <X size={13} />
+                            Réinitialiser les filtres
+                        </button>
+                    </div>
                 )}
-
             </div>
 
             {/* ======================================================
@@ -752,7 +818,7 @@ const Farmers = () => {
 
                                                         {farmer.phone && (
                                                             <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                                                                <span>📱</span>
+                                                                <Smartphone size={12} className="shrink-0" />
                                                                 <span>{farmer.phone}</span>
                                                             </p>
                                                         )}

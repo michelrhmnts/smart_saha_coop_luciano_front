@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Parcelle_Test_Zone_Feu_SmartSaha</name>
+    <description>Parcelle de test positionnée à 1 000 m d'un feu actif détecté par satellite NASA FIRMS (Région Sofia, Madagascar)</description>
+    <Placemark>
+      <name>Parcelle Test Feu (1 km)</name>
+      <description>Culture: Cacao / Superficie: ~1.7 ha / Distance foyer feu: ~1 000 m</description>
+      <Polygon>
+        <extrude>1</extrude>
+        <altitudeMode>clampToGround</altitudeMode>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>
+              48.25036,-15.19839,0
+              48.25436,-15.19839,0
+              48.25436,-15.19439,0
+              48.25036,-15.19439,0
+              48.25036,-15.19839,0
+            </coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>
+

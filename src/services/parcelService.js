@@ -64,13 +64,15 @@ export const importNewParcelFile = async (
   cooperativeId,
   file,
   farmerId,
-  name
+  name,
+  cropData
 ) => {
   return await importParcelFile(
     cooperativeId,
     file,
     farmerId,
-    name
+    name,
+    cropData
   );
 };
 

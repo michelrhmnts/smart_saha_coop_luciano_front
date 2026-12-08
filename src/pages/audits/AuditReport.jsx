@@ -17,6 +17,8 @@ import {
   Search,
   Calendar,
   FileSpreadsheet,
+  Layers,
+  Map,
 } from "lucide-react";
 import {
   MapContainer,
@@ -35,21 +37,116 @@ import { getMyParcels } from "../../api/parcels";
 import { getAllAudits } from "../../api/audits";
 import { downloadAuditReportPdf, downloadParcelsReportPdf } from "../../utils/parcelsMapPdf";
 
-// Fix icône Leaflet par défaut
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl:
-    "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-});
+// Normalisation robuste de la géométrie GeoJSON
+const normalizeGeoJSON = (geom) => {
+  if (!geom) return null;
+  let parsed = geom;
+  if (typeof parsed === "string") {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object") return null;
 
-// Ajuster la vue de la carte sur l'ensemble des parcelles
-function FitMultiParcelBounds({ parcelsWithAudit }) {
+  if (parsed.type === "Polygon" || parsed.type === "MultiPolygon") {
+    return {
+      type: "Feature",
+      properties: {},
+      geometry: parsed,
+    };
+  }
+
+  if (parsed.type === "Feature" && parsed.geometry) {
+    return parsed;
+  }
+
+  if (parsed.type === "FeatureCollection" && Array.isArray(parsed.features) && parsed.features.length > 0) {
+    return parsed;
+  }
+
+  if (parsed.geometry && (parsed.geometry.type === "Polygon" || parsed.geometry.type === "MultiPolygon")) {
+    return {
+      type: "Feature",
+      properties: parsed.properties || {},
+      geometry: parsed.geometry,
+    };
+  }
+
+  // Coordonnées brutes [[lng, lat], ...]
+  if (Array.isArray(parsed) && parsed.length >= 3) {
+    const ring = parsed.map(([lng, lat]) => [Number(lng), Number(lat)]);
+    if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) {
+      ring.push(ring[0]);
+    }
+    return {
+      type: "Feature",
+      properties: {},
+      geometry: {
+        type: "Polygon",
+        coordinates: [ring],
+      },
+    };
+  }
+
+  return null;
+};
+
+// Création d'icône pin SVG autonome pour les parcelles (sans dépendance réseau externe)
+const createParcelPinIcon = (color = "#10b981", label = "") => {
+  return L.divIcon({
+    className: "custom-parcel-marker",
+    html: `
+      <div style="display:flex; flex-direction:column; align-items:center; transform: translate(-50%, -100%); pointer-events:auto;">
+        <div style="background-color:${color}; color:white; font-size:11px; font-weight:700; padding:2px 8px; border-radius:12px; box-shadow:0 2px 6px rgba(0,0,0,0.35); border:2px solid white; white-space:nowrap; margin-bottom:2px;">
+          ${label || "Parcelle"}
+        </div>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="${color}" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+          <circle cx="12" cy="10" r="3" fill="#ffffff"/>
+        </svg>
+      </div>
+    `,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  });
+};
+
+// Ajuster la vue de la carte sur l'ensemble des parcelles ou une parcelle spécifique
+function FitMultiParcelBounds({ parcelsWithAudit, focusParcelId }) {
   const map = useMap();
 
   useEffect(() => {
     if (!parcelsWithAudit || parcelsWithAudit.length === 0) return;
+
+    // Si une parcelle spécifique est ciblée
+    if (focusParcelId) {
+      const target = parcelsWithAudit.find(
+        (p) => String(p.parcel?.uuid || p.audit?.uuid) === String(focusParcelId)
+      );
+      if (target) {
+        const geom = target.parcel?.geom || target.parcel?.geom_geojson;
+        const normalized = normalizeGeoJSON(geom);
+        if (normalized) {
+          try {
+            const layer = L.geoJSON(normalized);
+            const b = layer.getBounds();
+            if (b.isValid()) {
+              map.flyToBounds(b, { padding: [80, 80], maxZoom: 16, duration: 1.2 });
+              return;
+            }
+          } catch {}
+        } else if (target.parcel?.latitude && target.parcel?.longitude) {
+          const lat = parseFloat(target.parcel.latitude);
+          const lng = parseFloat(target.parcel.longitude);
+          if (!isNaN(lat) && !isNaN(lng)) {
+            map.flyTo([lat, lng], 16, { duration: 1.2 });
+            return;
+          }
+        }
+      }
+    }
 
     try {
       const featureGroup = L.featureGroup();
@@ -57,10 +154,10 @@ function FitMultiParcelBounds({ parcelsWithAudit }) {
 
       parcelsWithAudit.forEach((item) => {
         const geom = item.parcel?.geom || item.parcel?.geom_geojson;
-        if (geom) {
+        const normalized = normalizeGeoJSON(geom);
+        if (normalized) {
           try {
-            const parsed = typeof geom === "string" ? JSON.parse(geom) : geom;
-            const layer = L.geoJSON(parsed);
+            const layer = L.geoJSON(normalized);
             featureGroup.addLayer(layer);
             hasValidGeom = true;
           } catch (e) {
@@ -79,13 +176,14 @@ function FitMultiParcelBounds({ parcelsWithAudit }) {
       if (hasValidGeom) {
         const bounds = featureGroup.getBounds();
         if (bounds.isValid()) {
-          map.fitBounds(bounds, { padding: [40, 40] });
+          // padding et maxZoom 16 pour éviter l'agrandissement flou / pixelisé
+          map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
         }
       }
     } catch (err) {
       console.warn("Impossible de centrer les bounds:", err);
     }
-  }, [parcelsWithAudit, map]);
+  }, [parcelsWithAudit, focusParcelId, map]);
 
   return null;
 }
@@ -146,7 +244,9 @@ export default function AuditReport() {
   const [tableSearch, setTableSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [mapLayer, setMapLayer] = useState("osm"); // "osm" | "satellite"
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [focusParcelId, setFocusParcelId] = useState(null);
 
   const loadData = async () => {
     try {
@@ -186,11 +286,12 @@ export default function AuditReport() {
     loadData();
   }, []);
 
-  // Map des parcelles par UUID
+  // Map des parcelles par UUID et ID (pour résolution fiable)
   const parcelsMap = useMemo(() => {
     const map = {};
     parcels.forEach((p) => {
       if (p.uuid) map[p.uuid] = p;
+      if (p.id) map[p.id] = p;
     });
     return map;
   }, [parcels]);
@@ -199,8 +300,11 @@ export default function AuditReport() {
   const filteredAudits = useMemo(() => {
     return audits.filter((audit) => {
       if (selectedCooperativeId === "all") return true;
-      const parcel = parcelsMap[audit.parcel_id] || audit.parcel;
-      const coopId = parcel?.cooperative_id || parcel?.cooperative?.uuid;
+      const matchedParcel = parcelsMap[audit.parcel_id] || audit.parcel || {};
+      const coopId =
+        matchedParcel.cooperative_id ||
+        matchedParcel.cooperative?.uuid ||
+        audit.cooperative_id;
       return String(coopId) === String(selectedCooperativeId);
     });
   }, [audits, parcelsMap, selectedCooperativeId]);
@@ -214,17 +318,50 @@ export default function AuditReport() {
     });
   }, [parcels, selectedCooperativeId]);
 
-  // Liste des parcelles qui ONT DÉJÀ UN AUDIT
+  // Liste des parcelles qui ONT DÉJÀ UN AUDIT (avec fusion complète de la géométrie et des données)
   const auditedParcelsList = useMemo(() => {
     return filteredAudits.map((audit) => {
-      const parcel = parcelsMap[audit.parcel_id] || audit.parcel || {};
+      const matchedParcel = parcelsMap[audit.parcel_id] || {};
+      const auditParcel = audit.parcel || {};
+      const parcel = {
+        ...auditParcel,
+        ...matchedParcel,
+        uuid: matchedParcel.uuid || auditParcel.uuid || audit.parcel_id,
+        name:
+          matchedParcel.name ||
+          auditParcel.name ||
+          audit.parcel_name ||
+          "Parcelle",
+        area_ha: matchedParcel.area_ha ?? auditParcel.area_ha ?? 0,
+        geom:
+          matchedParcel.geom ||
+          auditParcel.geom ||
+          matchedParcel.geom_geojson ||
+          auditParcel.geom_geojson,
+        latitude: matchedParcel.latitude || auditParcel.latitude,
+        longitude: matchedParcel.longitude || auditParcel.longitude,
+      };
+
       return {
         audit,
         parcel,
-        farmerName: getFarmerName(parcel),
+        farmerName:
+          getFarmerName(parcel) ||
+          getFarmerName(auditParcel) ||
+          getFarmerName(matchedParcel),
       };
     });
   }, [filteredAudits, parcelsMap]);
+
+  // Parcelles auditées sans tracé GPS ni coordonnées enregistrées
+  const unmappedParcels = useMemo(() => {
+    return auditedParcelsList.filter((item) => {
+      const geom = item.parcel?.geom || item.parcel?.geom_geojson;
+      const normalized = normalizeGeoJSON(geom);
+      const hasCoords = item.parcel?.latitude && item.parcel?.longitude;
+      return !normalized && !hasCoords;
+    });
+  }, [auditedParcelsList]);
 
   // KPIs
   const kpis = useMemo(() => {
@@ -239,8 +376,13 @@ export default function AuditReport() {
       }
     });
 
-    // 2. Nombre de parcelles auditées
-    const auditedParcelsCount = auditedParcelsList.length;
+    // 2. Nombre de parcelles uniques auditées
+    const uniqueParcelsSet = new Set();
+    auditedParcelsList.forEach((item) => {
+      const pid = item.parcel?.uuid || item.audit?.parcel_id;
+      if (pid) uniqueParcelsSet.add(pid);
+    });
+    const auditedParcelsCount = uniqueParcelsSet.size || auditedParcelsList.length;
     const totalParcelsCount = coopsParcels.length;
 
     // 3. Superficie totale auditée en hectares
@@ -312,38 +454,58 @@ export default function AuditReport() {
     });
   }, [auditedParcelsList]);
 
-  // Style de polygone selon le résultat
-  const getParcelStyle = (overallStatus) => {
+  // Style de polygone renforcé (haute visibilité sur satellite et plan)
+  const getParcelStyle = (overallStatus, isFocused = false) => {
+    const baseWeight = isFocused ? 5 : 3.5;
     switch (overallStatus) {
       case "compliant":
         return {
-          color: "#059669",
-          weight: 2,
+          color: isFocused ? "#ffffff" : "#047857",
+          weight: baseWeight,
           fillColor: "#10b981",
           fillOpacity: 0.45,
         };
       case "compliant_with_reservations":
         return {
-          color: "#d97706",
-          weight: 2,
+          color: isFocused ? "#ffffff" : "#b45309",
+          weight: baseWeight,
           fillColor: "#f59e0b",
           fillOpacity: 0.45,
         };
       case "non_compliant":
         return {
-          color: "#dc2626",
-          weight: 2,
+          color: isFocused ? "#ffffff" : "#b91c1c",
+          weight: baseWeight,
           fillColor: "#ef4444",
           fillOpacity: 0.45,
         };
       default:
         return {
-          color: "#4b5563",
-          weight: 2,
-          fillColor: "#9ca3af",
-          fillOpacity: 0.35,
+          color: isFocused ? "#ffffff" : "#047857",
+          weight: baseWeight,
+          fillColor: "#10b981",
+          fillOpacity: 0.45,
         };
     }
+  };
+
+  // Étiquette permanente et claire au centre de chaque parcelle
+  const onEachParcel = (feature, layer, item) => {
+    const pName = item.parcel?.name || "Parcelle";
+    const area = item.parcel?.area_ha
+      ? `${formatArea(item.parcel.area_ha)} ha`
+      : "";
+    layer.bindTooltip(
+      `<div style="font-weight:700; font-size:11px; color:#0f172a; background:rgba(255,255,255,0.95); padding:3px 8px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,0.3); border:1px solid #cbd5e1; text-align:center; pointer-events:none;">
+        <div>${pName}</div>
+        ${area ? `<div style="font-size:10px; font-weight:600; color:#047857;">${area}</div>` : ""}
+      </div>`,
+      {
+        permanent: true,
+        direction: "center",
+        className: "parcel-permanent-label",
+      }
+    );
   };
 
   const handleDownloadPdf = async () => {
@@ -378,6 +540,7 @@ export default function AuditReport() {
         },
         auditedParcelsList: parcelsToExport,
         nonConformitiesList: nonConformitiesList,
+        tileProvider: mapLayer,
         fileName: `Rapport_Audit_Biologique_${coopName.replace(/[^a-zA-Z0-9_-]/g, "_")}_${new Date().toISOString().slice(0, 10)}.pdf`,
       });
 
@@ -619,8 +782,38 @@ export default function AuditReport() {
               </span>
             </div>
 
-            {/* Légende de la carte */}
+            {/* Contrôles & Légende de la carte */}
             <div className="flex flex-wrap items-center gap-3 text-xs">
+              {/* Sélecteur Plan / Satellite */}
+              <div className="inline-flex rounded-xl bg-gray-100 dark:bg-slate-800 p-0.5 border border-gray-200 dark:border-slate-700 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setMapLayer("osm")}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    mapLayer === "osm"
+                      ? "bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs"
+                      : "text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
+                  }`}
+                >
+                  <Map size={12} />
+                  <span>Plan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMapLayer("satellite")}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    mapLayer === "satellite"
+                      ? "bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs"
+                      : "text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
+                  }`}
+                >
+                  <Layers size={12} />
+                  <span>Satellite</span>
+                </button>
+              </div>
+
+              <div className="h-4 w-px bg-gray-200 dark:bg-slate-700 hidden sm:block" />
+
               <div className="flex items-center gap-1.5">
                 <span className="h-3 w-3 rounded-full bg-emerald-600 inline-block" />
                 <span className="text-gray-600 dark:text-slate-300 font-medium">Conforme</span>
@@ -636,39 +829,109 @@ export default function AuditReport() {
             </div>
           </div>
 
-          <div className="h-[420px] w-full relative">
+          {/* Boutons de ciblage rapide par parcelle */}
+          {auditedParcelsList.length > 0 && (
+            <div className="px-4 py-2 border-b border-gray-100 dark:border-slate-800 bg-gray-50/40 dark:bg-slate-900/40 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-gray-500 dark:text-slate-400 font-semibold text-[11px]">
+                Parcelles ({auditedParcelsList.length}) :
+              </span>
+              {auditedParcelsList.map((item, idx) => {
+                const pId = item.parcel?.uuid || item.audit?.uuid || idx;
+                const isFocused = focusParcelId === pId;
+                const st = item.audit?.overall_status || "compliant";
+                const dotColor =
+                  st === "compliant"
+                    ? "bg-emerald-500"
+                    : st === "non_compliant"
+                    ? "bg-red-500"
+                    : "bg-amber-500";
+                return (
+                  <button
+                    key={`focus-btn-${pId}-${idx}`}
+                    type="button"
+                    onClick={() => setFocusParcelId(pId)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer border ${
+                      isFocused
+                        ? "bg-emerald-700 text-white border-emerald-700 shadow-xs"
+                        : "bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 border-gray-200 dark:border-slate-700 hover:border-emerald-500"
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${dotColor}`} />
+                    <span>{item.parcel?.name || `Parcelle #${idx + 1}`}</span>
+                  </button>
+                );
+              })}
+              {focusParcelId && (
+                <button
+                  type="button"
+                  onClick={() => setFocusParcelId(null)}
+                  className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline font-semibold cursor-pointer ml-1"
+                >
+                  Afficher tout
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Alerte si des parcelles n'ont pas encore de GPS */}
+          {unmappedParcels.length > 0 && (
+            <div className="m-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                {unmappedParcels.length} parcelle(s) auditée(s) (
+                {unmappedParcels.map((p) => p.parcel?.name || "Sans nom").join(", ")}
+                ) n'ont pas encore de tracé géographique ou coordonnées GPS enregistrées.
+              </span>
+            </div>
+          )}
+
+          <div className="h-[440px] w-full relative">
             <MapContainer
               center={[-18.8792, 47.5079]}
               zoom={7}
               scrollWheelZoom={true}
               className="h-full w-full z-10"
             >
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
+              {mapLayer === "satellite" ? (
+                <>
+                  <TileLayer
+                    attribution="Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community"
+                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                    maxZoom={19}
+                    maxNativeZoom={18}
+                  />
+                  <TileLayer
+                    url="https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+                    opacity={0.65}
+                    maxZoom={19}
+                    maxNativeZoom={18}
+                  />
+                </>
+              ) : (
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  maxZoom={19}
+                />
+              )}
 
-              {auditedParcelsList.map((item) => {
+              {auditedParcelsList.map((item, idx) => {
                 const geom = item.parcel?.geom || item.parcel?.geom_geojson;
                 const status = item.audit?.overall_status || "compliant";
-                const style = getParcelStyle(status);
-
-                let parsedGeom = null;
-                if (geom) {
-                  try {
-                    parsedGeom =
-                      typeof geom === "string" ? JSON.parse(geom) : geom;
-                  } catch (e) {
-                    parsedGeom = null;
-                  }
-                }
+                const pId = item.parcel?.uuid || item.audit?.uuid || idx;
+                const isFocused = focusParcelId === pId;
+                const style = getParcelStyle(status, isFocused);
+                const parsedGeom = normalizeGeoJSON(geom);
 
                 if (parsedGeom) {
                   return (
                     <GeoJSON
-                      key={`geom-${item.audit.uuid}`}
+                      key={`geom-${item.audit.uuid || pId}-${idx}`}
                       data={parsedGeom}
                       style={style}
+                      onEachFeature={(feature, layer) =>
+                        onEachParcel(feature, layer, item)
+                      }
                     >
                       <Popup>
                         <div className="p-1 space-y-1.5 text-xs min-w-[180px]">
@@ -729,8 +992,16 @@ export default function AuditReport() {
                   if (!isNaN(lat) && !isNaN(lng)) {
                     return (
                       <Marker
-                        key={`marker-${item.audit.uuid}`}
+                        key={`marker-${item.audit.uuid || pId}-${idx}`}
                         position={[lat, lng]}
+                        icon={createParcelPinIcon(
+                          status === "compliant"
+                            ? "#10b981"
+                            : status === "non_compliant"
+                            ? "#ef4444"
+                            : "#f59e0b",
+                          item.parcel?.name || "Parcelle"
+                        )}
                       >
                         <Popup>
                           <div className="p-1 space-y-1 text-xs">
@@ -739,6 +1010,10 @@ export default function AuditReport() {
                             </p>
                             <p className="text-gray-600">
                               <strong>Producteur :</strong> {item.farmerName}
+                            </p>
+                            <p className="text-gray-600">
+                              <strong>Superficie :</strong>{" "}
+                              {formatArea(item.parcel?.area_ha)} ha
                             </p>
                             <p className="text-gray-600">
                               <strong>Résultat :</strong>{" "}
@@ -763,7 +1038,10 @@ export default function AuditReport() {
                 return null;
               })}
 
-              <FitMultiParcelBounds parcelsWithAudit={auditedParcelsList} />
+              <FitMultiParcelBounds
+                parcelsWithAudit={auditedParcelsList}
+                focusParcelId={focusParcelId}
+              />
             </MapContainer>
           </div>
         </div>

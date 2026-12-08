@@ -40,33 +40,66 @@ function stripHtml(html) {
 }
 
 /**
- * Projette les coordonnées GPS [lng, lat] vers des coordonnées pixels sur le canvas.
+ * Convertit des coordonnées géographiques [lng, lat] en coordonnées normalisées Web Mercator [0, 1]
  */
-function projectToCanvas(lng, lat, bbox, width, height, padding = 55) {
-  const [minLng, minLat, maxLng, maxLat] = bbox;
-  const lngSpan = Math.max(maxLng - minLng, 0.0001);
-  const latSpan = Math.max(maxLat - minLat, 0.0001);
+function lngLatToMercator(lng, lat) {
+  const x = (lng + 180) / 360;
+  const sinLat = Math.sin((lat * Math.PI) / 180);
+  const clampedSin = Math.max(-0.9999, Math.min(0.9999, sinLat));
+  const y = 0.5 - Math.log((1 + clampedSin) / (1 - clampedSin)) / (4 * Math.PI);
+  return { x, y };
+}
 
-  const drawWidth = width - padding * 2;
-  const drawHeight = height - padding * 2;
+/**
+ * Charge une tuile cartographique sous forme d'image avec timeout et crossOrigin
+ */
+function loadTileImage(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    const timer = setTimeout(() => {
+      resolve(null);
+    }, 4500);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
 
-  const avgLat = ((minLat + maxLat) / 2) * (Math.PI / 180);
-  const cosLat = Math.max(Math.cos(avgLat), 0.2);
+/**
+ * Dessine un fond cartographique de secours si le réseau est totalement indisponible
+ */
+function drawFallbackMapBackground(ctx, width, height) {
+  const bgGradient = ctx.createLinearGradient(0, 0, width, height);
+  bgGradient.addColorStop(0, "#f3f7f4");
+  bgGradient.addColorStop(0.5, "#e9f2eb");
+  bgGradient.addColorStop(1, "#ddead0");
+  ctx.fillStyle = bgGradient;
+  ctx.fillRect(0, 0, width, height);
 
-  const scaleX = (drawWidth / lngSpan) * cosLat;
-  const scaleY = drawHeight / latSpan;
-  const scale = Math.min(scaleX, scaleY);
+  ctx.strokeStyle = "rgba(74, 115, 87, 0.15)";
+  ctx.lineWidth = 1;
+  const stepX = width / 10;
+  const stepY = height / 7;
 
-  const centerLng = (minLng + maxLng) / 2;
-  const centerLat = (minLat + maxLat) / 2;
-
-  const centerX = width / 2;
-  const centerY = height / 2;
-
-  const x = centerX + (lng - centerLng) * scale;
-  const y = centerY - (lat - centerLat) * (scale / cosLat);
-
-  return [x, y];
+  for (let x = 0; x <= width; x += stepX) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= height; y += stepY) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
 }
 
 /**
@@ -140,10 +173,12 @@ function computeParcelsBoundingBox(parcels) {
 
 /**
  * Dessine la carte des parcelles sur un canvas et retourne une Data URL (PNG).
+ * Télécharge les vraies tuiles cartographiques (OpenStreetMap / Esri Satellite).
  */
 export async function renderParcelsMapImage(parcels = [], options = {}) {
   const width = options.width || 1200;
   const height = options.height || 620;
+  const tileProvider = options.tileProvider || "osm"; // "osm" | "satellite"
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -151,35 +186,110 @@ export async function renderParcelsMapImage(parcels = [], options = {}) {
   const ctx = canvas.getContext("2d");
 
   const bbox = computeParcelsBoundingBox(parcels);
+  const [minLng, minLat, maxLng, maxLat] = bbox;
 
-  // 1. Fond cartographique doux avec relief stylisé
-  const bgGradient = ctx.createLinearGradient(0, 0, width, height);
-  bgGradient.addColorStop(0, "#f3f7f4");
-  bgGradient.addColorStop(0.5, "#e9f2eb");
-  bgGradient.addColorStop(1, "#ddead0");
-  ctx.fillStyle = bgGradient;
+  // 1. Calcul de projection Web Mercator pour ajuster la vue
+  const pMin = lngLatToMercator(minLng, maxLat); // nord-ouest
+  const pMax = lngLatToMercator(maxLng, minLat); // sud-est
+
+  const centerLng = (minLng + maxLng) / 2;
+  const centerLat = (minLat + maxLat) / 2;
+  const centerNorm = lngLatToMercator(centerLng, centerLat);
+
+  const normW = Math.max(pMax.x - pMin.x, 0.00005);
+  const normH = Math.max(pMax.y - pMin.y, 0.00005);
+
+  const padding = 55;
+  const availW = width - padding * 2;
+  const availH = height - padding * 2;
+  const worldSize = Math.min(availW / normW, availH / normH);
+  const zContinuous = Math.log2(worldSize / 256);
+  const z = Math.max(2, Math.min(18, zContinuous));
+  const finalWorldSize = 256 * Math.pow(2, z);
+
+  // Fonction de projection mathématique exacte (lng, lat) -> (px, py)
+  function project(lng, lat) {
+    const norm = lngLatToMercator(lng, lat);
+    const px = width / 2 + (norm.x - centerNorm.x) * finalWorldSize;
+    const py = height / 2 + (norm.y - centerNorm.y) * finalWorldSize;
+    return [px, py];
+  }
+
+  // 2. Fond cartographique avec tuiles réelles
+  ctx.fillStyle = tileProvider === "satellite" ? "#0f172a" : "#f1f5f9";
   ctx.fillRect(0, 0, width, height);
 
-  // Grille cartographique subtile
-  ctx.strokeStyle = "rgba(74, 115, 87, 0.15)";
-  ctx.lineWidth = 1;
-  const stepX = width / 10;
-  const stepY = height / 7;
+  const tileZoom = Math.max(1, Math.min(18, Math.floor(z)));
+  const numTiles = Math.pow(2, tileZoom);
 
-  for (let x = 0; x <= width; x += stepX) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= height; y += stepY) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
+  const normLeft = centerNorm.x - (width / 2) / finalWorldSize;
+  const normRight = centerNorm.x + (width / 2) / finalWorldSize;
+  const normTop = centerNorm.y - (height / 2) / finalWorldSize;
+  const normBottom = centerNorm.y + (height / 2) / finalWorldSize;
+
+  const minTileX = Math.max(0, Math.floor(normLeft * numTiles));
+  const maxTileX = Math.min(numTiles - 1, Math.floor(normRight * numTiles));
+  const minTileY = Math.max(0, Math.floor(normTop * numTiles));
+  const maxTileY = Math.min(numTiles - 1, Math.floor(normBottom * numTiles));
+
+  const tileJobs = [];
+  for (let tx = minTileX; tx <= maxTileX; tx++) {
+    for (let ty = minTileY; ty <= maxTileY; ty++) {
+      let tileUrl = "";
+      let fallbackUrl = "";
+      if (tileProvider === "satellite") {
+        tileUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${tileZoom}/${ty}/${tx}`;
+      } else {
+        tileUrl = `https://tile.openstreetmap.org/${tileZoom}/${tx}/${ty}.png`;
+        fallbackUrl = `https://basemaps.cartocdn.com/rastertiles/voyager/${tileZoom}/${tx}/${ty}.png`;
+      }
+      tileJobs.push({ tx, ty, tileUrl, fallbackUrl });
+    }
   }
 
-  // 2. Tracé des parcelles
+  try {
+    const tiles = await Promise.all(
+      tileJobs.map(async (job) => {
+        let img = await loadTileImage(job.tileUrl);
+        if (!img && job.fallbackUrl) {
+          img = await loadTileImage(job.fallbackUrl);
+        }
+        return { ...job, img };
+      })
+    );
+
+    let loadedCount = 0;
+    tiles.forEach(({ tx, ty, img }) => {
+      if (img) {
+        loadedCount++;
+        const x0 = tx / numTiles;
+        const y0 = ty / numTiles;
+        const x1 = (tx + 1) / numTiles;
+        const y1 = (ty + 1) / numTiles;
+
+        const cx0 = width / 2 + (x0 - centerNorm.x) * finalWorldSize;
+        const cy0 = height / 2 + (y0 - centerNorm.y) * finalWorldSize;
+        const cx1 = width / 2 + (x1 - centerNorm.x) * finalWorldSize;
+        const cy1 = height / 2 + (y1 - centerNorm.y) * finalWorldSize;
+
+        ctx.drawImage(
+          img,
+          Math.floor(cx0),
+          Math.floor(cy0),
+          Math.ceil(cx1 - cx0) + 1,
+          Math.ceil(cy1 - cy0) + 1
+        );
+      }
+    });
+
+    if (loadedCount === 0) {
+      drawFallbackMapBackground(ctx, width, height);
+    }
+  } catch (e) {
+    drawFallbackMapBackground(ctx, width, height);
+  }
+
+  // 3. Tracé des parcelles avec précision géoréférencée
   parcels.forEach((item, index) => {
     const parcel = item.parcel || item;
     const audit = item.audit || {};
@@ -222,7 +332,7 @@ export async function renderParcelsMapImage(parcels = [], options = {}) {
 
         if (coordinates.length > 0 && coordinates[0].length > 0) {
           polygonPoints = coordinates[0].map(([lng, lat]) =>
-            projectToCanvas(lng, lat, bbox, width, height)
+            project(lng, lat)
           );
         }
       } catch (e) {
@@ -300,7 +410,7 @@ export async function renderParcelsMapImage(parcels = [], options = {}) {
       const lat = parseFloat(parcel.latitude);
       const lng = parseFloat(parcel.longitude);
       if (!isNaN(lat) && !isNaN(lng)) {
-        const [px, py] = projectToCanvas(lng, lat, bbox, width, height);
+        const [px, py] = project(lng, lat);
 
         // Halo
         ctx.beginPath();
@@ -404,6 +514,23 @@ export async function renderParcelsMapImage(parcels = [], options = {}) {
   ctx.fillText("Projection Web Mercator (WGS84)", scaleBarX + 60, scaleBarY + 12);
   ctx.restore();
 
+  // 5. Attribution cartographique
+  ctx.save();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.fillRect(8, height - 20, 240, 14);
+  ctx.fillStyle = "#334155";
+  ctx.font = "8px sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    tileProvider === "satellite"
+      ? "© Esri World Imagery, Earthstar Geographics"
+      : "© OpenStreetMap contributors, CartoDB",
+    12,
+    height - 13
+  );
+  ctx.restore();
+
   return canvas.toDataURL("image/png");
 }
 
@@ -458,6 +585,7 @@ export async function downloadAuditReportPdf({
   },
   auditedParcelsList = [],
   nonConformitiesList = [],
+  tileProvider = "osm",
   fileName = "Rapport_Audit_Biologique.pdf",
 }) {
   const doc = new jsPDF({
@@ -726,6 +854,7 @@ export async function downloadAuditReportPdf({
     const mapImgData = await renderParcelsMapImage(auditedParcelsList, {
       width: 1200,
       height: 720,
+      tileProvider,
     });
     doc.addImage(
       mapImgData,
@@ -1206,6 +1335,7 @@ export async function downloadParcelsReportPdf(options = {}) {
     summary = {},
     parcels = [],
     cooperativesSummary = [],
+    tileProvider = "osm",
     fileName = "Rapport_Parcelles_SmartSahaBio.pdf",
   } = options;
 
@@ -1270,6 +1400,7 @@ export async function downloadParcelsReportPdf(options = {}) {
     const mapImgData = await renderParcelsMapImage(parcels, {
       width: 1200,
       height: 600,
+      tileProvider,
     });
     doc.addImage(mapImgData, "PNG", margin, currentY, contentWidth, mapHeight);
     doc.setDrawColor(203, 213, 225);

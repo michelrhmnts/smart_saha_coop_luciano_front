@@ -32,6 +32,9 @@ import {
   Search,
   Moon,
   Sun,
+  BookOpen,
+  ExternalLink,
+  Scale,
 } from "lucide-react";
 import logoImg from "../../assets/logo.png";
 
@@ -326,10 +329,10 @@ const Home = () => {
               Solutions
             </a>
             <a
-              href="#demonstration"
+              href="#reglementation"
               className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
             >
-              Aperçu en direct
+              Règlement UE 2018/848
             </a>
             <a
               href="#utilisateurs"
@@ -488,15 +491,15 @@ const Home = () => {
             <div id="demonstration" className="lg:col-span-5">
               <div className="relative mx-auto max-w-md lg:max-w-none">
                 {/* Background glow behind card */}
-                <div className="absolute -inset-1.5 bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500 rounded-3xl blur-lg opacity-30 dark:opacity-20"></div>
+                <div className="absolute -inset-1.5 bg-emerald-500/15 dark:bg-emerald-500/10 rounded-3xl blur-xl pointer-events-none"></div>
 
                 <div className="relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden">
                   {/* Card Header with tabs */}
                   <div className="bg-slate-900 dark:bg-slate-950 p-4 text-white">
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
-                        <span className="w-3 h-3 rounded-full bg-red-500 inline-block"></span>
-                        <span className="w-3 h-3 rounded-full bg-amber-500 inline-block"></span>
+                        <span className="w-3 h-3 rounded-full bg-slate-700 inline-block"></span>
+                        <span className="w-3 h-3 rounded-full bg-slate-700 inline-block"></span>
                         <span className="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span>
                         <span className="text-xs text-slate-400 font-mono ml-2">smart-saha-bio // cockpit</span>
                       </div>
@@ -519,7 +522,7 @@ const Home = () => {
                       <button
                         onClick={() => setActiveTab("fire")}
                         className={`text-[11px] font-semibold py-1.5 px-2 rounded-lg transition-all text-center ${activeTab === "fire"
-                            ? "bg-amber-600 text-white shadow-xs"
+                            ? "bg-emerald-600 text-white shadow-xs"
                             : "text-slate-400 hover:text-white"
                           }`}
                       >
@@ -528,7 +531,7 @@ const Home = () => {
                       <button
                         onClick={() => setActiveTab("bio")}
                         className={`text-[11px] font-semibold py-1.5 px-2 rounded-lg transition-all text-center ${activeTab === "bio"
-                            ? "bg-green-600 text-white shadow-xs"
+                            ? "bg-emerald-600 text-white shadow-xs"
                             : "text-slate-400 hover:text-white"
                           }`}
                       >
@@ -537,7 +540,7 @@ const Home = () => {
                       <button
                         onClick={() => setActiveTab("surveys")}
                         className={`text-[11px] font-semibold py-1.5 px-2 rounded-lg transition-all text-center ${activeTab === "surveys"
-                            ? "bg-blue-600 text-white shadow-xs"
+                            ? "bg-emerald-600 text-white shadow-xs"
                             : "text-slate-400 hover:text-white"
                           }`}
                       >
@@ -598,28 +601,28 @@ const Home = () => {
       {/* ========================================================================= */}
       {/* 3. KEY METRICS STRIP */}
       {/* ========================================================================= */}
-      <section className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white py-12 shadow-inner">
+      <section className="border-y border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center divide-y md:divide-y-0 md:divide-x divide-emerald-800/60">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 lg:gap-8 text-center divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800">
             <div className="pt-4 md:pt-0">
-              <p className="text-3xl sm:text-4xl font-extrabold text-emerald-400">100%</p>
-              <p className="text-xs sm:text-sm text-slate-300 mt-1 font-medium">Conformité Biologique</p>
-              <span className="text-[11px] text-emerald-300/80">Traçabilité complète garantie</span>
+              <p className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">100%</p>
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 mt-1.5">Conformité Biologique</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Traçabilité complète garantie</p>
             </div>
-            <div className="pt-4 md:pt-0">
-              <p className="text-3xl sm:text-4xl font-extrabold text-teal-300">24h / 24</p>
-              <p className="text-xs sm:text-sm text-slate-300 mt-1 font-medium">Surveillance Incendie Satellite</p>
-              <span className="text-[11px] text-teal-300/80">Alertes précoces automatiques</span>
+            <div className="pt-4 md:pt-0 md:pl-6">
+              <p className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">24h / 24</p>
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 mt-1.5">Surveillance Incendie</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Détection satellite en continu</p>
             </div>
-            <div className="pt-4 md:pt-0">
-              <p className="text-3xl sm:text-4xl font-extrabold text-amber-300">Haute Précision</p>
-              <p className="text-xs sm:text-sm text-slate-300 mt-1 font-medium">Cartographie des Parcelles</p>
-              <span className="text-[11px] text-amber-300/80">Calcul instantané des surfaces</span>
+            <div className="pt-4 md:pt-0 md:pl-6">
+              <p className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">Haute Précision</p>
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 mt-1.5">Cartographie Parcelles</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Calcul instantané des surfaces</p>
             </div>
-            <div className="pt-4 md:pt-0">
-              <p className="text-3xl sm:text-4xl font-extrabold text-cyan-300">Zéro Connexion</p>
-              <p className="text-xs sm:text-sm text-slate-300 mt-1 font-medium">Fonctionne Sans Réseau</p>
-              <span className="text-[11px] text-cyan-300/80">Synchronisation à chaud</span>
+            <div className="pt-4 md:pt-0 md:pl-6">
+              <p className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">Hors-Ligne</p>
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 mt-1.5">Collecte Terrain Mobile</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Synchronisation automatique</p>
             </div>
           </div>
         </div>
@@ -632,8 +635,8 @@ const Home = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-16">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-bold uppercase tracking-wider mb-3">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Nos Solutions Métier</span>
+              {/* <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> */}
+              <span>Nos solutions métier</span>
             </div>
             <h2 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
               Tout ce dont vous avez besoin pour gérer vos parcelles et valoriser vos récoltes
@@ -675,6 +678,210 @@ const Home = () => {
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* ========================================================================= */}
+      {/* 4.5 CONFORMITÉ RÉGLEMENTAIRE : RÈGLEMENT (UE) 2018/848 */}
+      {/* ========================================================================= */}
+      <section id="reglementation" className="py-20 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          
+          {/* En-tête de section */}
+          <div className="text-center max-w-3xl mx-auto mb-16">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-bold uppercase tracking-wider mb-3 border border-emerald-200 dark:border-emerald-800/60">
+              {/* <Scale className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> */}
+              <span>Norme & Cadre Légal Européen</span>
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
+              Règlement (UE) 2018/848 : Le standard officiel de l'agriculture biologique
+            </h2>
+            <p className="text-base text-slate-600 dark:text-slate-300 mt-4 leading-relaxed">
+              En application depuis le <strong>1er janvier 2022</strong>, le règlement européen <strong>(UE) 2018/848</strong> harmonise et renforce les règles de production biologique, de conversion, de contrôles internes et d'importation vers l'Union européenne. SmartSahaBio intègre nativement ces exigences pour sécuriser vos certifications et vos débouchés commerciaux.
+            </p>
+
+            {/* Boutons d'accès direct et de redirection vers les textes officiels */}
+            {/* <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <a
+                href="https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A32018R0848"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Texte officiel EUR-Lex (Règlement UE 2018/848)</span>
+                <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+              </a>
+
+              <a
+                href="https://agriculture.ec.europa.eu/farming/organic-farming/legislation-organic-sector_fr"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:border-emerald-600 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-medium hover:text-emerald-700 dark:hover:text-emerald-400 shadow-xs transition-colors cursor-pointer"
+              >
+                <Globe className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Portail Commission Européenne &middot; Agriculture Bio</span>
+                <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+              </a>
+            </div> */}
+          </div>
+
+          {/* Grille des 4 Piliers Fondamentaux du Règlement UE 2018/848 */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+            
+            {/* Pilier 1 : Certification de groupe & SCI */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-7 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-500/50 transition-colors flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">
+                    <Users className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+                      Article 36 &middot; Groupes d'opérateurs
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                      Système de Contrôle Interne (SCI / ICS)
+                    </h3>
+                  </div>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
+                  Le règlement encadre strictement la <strong>certification de groupe</strong> pour les petits exploitants (≤ 5 ha). La coopérative doit obligatoirement instaurer un Système de Contrôle Interne documenté garantissant l'audit annuel de <strong>100% de ses membres</strong> avant le contrôle externe.
+                </p>
+              </div>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <span><strong>Dans SmartSahaBio :</strong> Registre numérique des producteurs, grilles d'audits internes standardisées et suivi rigoureux des non-conformités et ré-inspections.</span>
+              </div>
+            </div>
+
+            {/* Pilier 2 : Délimitation parcellaire & Période de conversion */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-7 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-500/50 transition-colors flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">
+                    <Map className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+                      Articles 9 & 10 &middot; Règles de production
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                      Tracé Géographique & Calendrier de Conversion
+                    </h3>
+                  </div>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
+                  Toute parcelle doit faire l'objet d'une <strong>délimitation géographique précise</strong> et respecter une période de conversion minimale (2 ans pour les cultures annuelles, 3 ans pour les cultures pérennes) durant laquelle les règles biologiques s'appliquent sans que la récolte puisse être vendue sous label bio.
+                </p>
+              </div>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <span><strong>Dans SmartSahaBio :</strong> Cartographie SIG géoréférencée avec calcul automatique des surfaces, suivi dynamique des statuts (Non commencé, En conversion, Certifié) et historique des parcelles.</span>
+              </div>
+            </div>
+
+            {/* Pilier 3 : Mesures de précaution & Zones tampons */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-7 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-500/50 transition-colors flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+                      Article 28 &middot; Prévention des contaminations
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                      Zones Tampons & Prévention des Risques
+                    </h3>
+                  </div>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
+                  Les producteurs ont l'obligation d'identifier les risques de contamination fortuite (pesticides ou fertilisants de synthèse provenant de parcelles conventionnelles voisines) et de mettre en œuvre des <strong>mesures de précaution proportionnées</strong> (bandes tampons, haies, séparation des équipements).
+                </p>
+              </div>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <span><strong>Dans SmartSahaBio :</strong> Contrôle des zones tampons sur les grilles d'audit, veille satellite des feux de brousse et traçabilité des parcelles limitrophes.</span>
+              </div>
+            </div>
+
+            {/* Pilier 4 : Règles d'importation depuis les pays tiers */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-7 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-500/50 transition-colors flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">
+                    <Globe className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+                      Articles 45 & 48 &middot; Importations UE
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                      Régime de Conformité Stricte à l'Export
+                    </h3>
+                  </div>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
+                  Le règlement (UE) 2018/848 remplace progressivement le principe de simple « équivalence » par celui de la <strong>conformité stricte</strong>. Les denrées biologiques exportées vers l'Union européenne doivent respecter à la lettre le même cahier des charges que les exploitations situées dans l'UE.
+                </p>
+              </div>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <span><strong>Dans SmartSahaBio :</strong> Rapports d'audits complets et cartographies téléchargeables au format PDF, dossier de preuves prêt pour les organismes certificateurs (Ecocert, Certisys, etc.).</span>
+              </div>
+            </div>
+
+          </div>
+
+          {/* Bandeau de synthèse : Les critères d'éligibilité pour les groupements de producteurs (Art. 36) */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-xs">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-2 max-w-2xl">
+                <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+                  <BookOpen className="w-4 h-4" />
+                  <span>Synthèse Pratique &middot; Critères d'éligibilité d'un groupe (Art. 36.1)</span>
+                </div>
+                <h4 className="text-lg font-bold text-slate-900 dark:text-white">
+                  Ce que votre coopérative doit valider pour obtenir la certification bio européenne
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  SmartSahaBio centralise et automatise la vérification de ces critères pour vous préparer sereinement aux audits de certification.
+                </p>
+                <div className="pt-2">
+                  <a
+                    href="https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX%3A32018R0848"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    <span>Consulter le texte intégral sur le Journal Officiel de l'UE (EUR-Lex)</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 lg:w-1/2">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-center">
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Superficie max.</p>
+                  <p className="text-xl font-extrabold text-slate-900 dark:text-white mt-1">≤ 5 hectares</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">par membre individuel</p>
+                </div>
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-center">
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Taux d'inspection</p>
+                  <p className="text-xl font-extrabold text-slate-900 dark:text-white mt-1">100% / an</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">contrôles internes annuels</p>
+                </div>
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-center">
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Personnalité</p>
+                  <p className="text-xl font-extrabold text-slate-900 dark:text-white mt-1">Juridique</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">entité morale unique</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
         </div>
       </section>
 
@@ -857,6 +1064,7 @@ const Home = () => {
               <Link to="/login" className="hover:text-white transition-colors">Connexion</Link>
               <Link to="/register" className="hover:text-white transition-colors">Inscription</Link>
               <a href="#solutions" className="hover:text-white transition-colors">Solutions</a>
+              <a href="#reglementation" className="hover:text-white transition-colors">Norme UE 2018/848</a>
               <a href="#utilisateurs" className="hover:text-white transition-colors">Acteurs</a>
               <a href="#qualite" className="hover:text-white transition-colors">Traçabilité</a>
             </div>

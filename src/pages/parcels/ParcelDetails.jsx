@@ -10,7 +10,10 @@ import {
     Loader2,
     Database,
     Building2,
+    Layers,
+    Sprout,
 } from "lucide-react";
+import { formatCropName } from "../../constants/crops";
 import toast from "react-hot-toast";
 import {
     MapContainer,
@@ -82,22 +85,22 @@ function onEachParcel(feature, layer, parcel) {
             </h3>
 
             <div style="margin-bottom: 6px;">
-                <strong>👨‍🌾 Agriculteur :</strong><br>
+                <strong>Exploitant agricole :</strong><br>
                 ${farmerName}
             </div>
 
             <div style="margin-bottom: 6px;">
-                <strong>🏢 Coopérative :</strong><br>
+                <strong>Coopérative :</strong><br>
                 ${cooperativeName}
             </div>
 
             <div style="margin-bottom: 6px;">
-                <strong>📐 Superficie :</strong><br>
+                <strong>Superficie :</strong><br>
                 ${area}
             </div>
 
             <div>
-                <strong>📅 Créée le :</strong><br>
+                <strong>Date de création :</strong><br>
                 ${createdAt}
             </div>
         </div>
@@ -117,6 +120,7 @@ function ParcelDetails() {
     const [farmer, setFarmer] = useState(null);
     const [cooperative, setCooperative] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [mapLayer, setMapLayer] = useState("satellite"); // "satellite" | "osm"
 
     // ============================================================
     // CHARGEMENT
@@ -407,6 +411,55 @@ function ParcelDetails() {
                     </p>
                 </div>
 
+                {/* PRODUCTIONS AGRICOLES */}
+                <div className="rounded-2xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+                    <div className="mb-5 flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-100 dark:bg-emerald-950/70 text-green-700 dark:text-emerald-400">
+                            <Sprout size={20} />
+                        </div>
+
+                        <h2 className="font-semibold text-gray-900 dark:text-white">
+                            Productions agricoles
+                        </h2>
+                    </div>
+
+                    <div className="space-y-3">
+                        <div>
+                            <p className="text-xs text-gray-400 dark:text-slate-500">
+                                Culture principale
+                            </p>
+                            <p className="mt-1 font-semibold text-emerald-800 dark:text-emerald-300">
+                                {parcel.main_crop ? formatCropName(parcel.main_crop) : "Non renseignée"}
+                            </p>
+                        </div>
+
+                        {(parcel.second_crop || parcel.third_crop) && (
+                            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-gray-100 dark:border-slate-800/80">
+                                {parcel.second_crop && (
+                                    <div>
+                                        <p className="text-xs text-gray-400 dark:text-slate-500">
+                                            Culture secondaire
+                                        </p>
+                                        <p className="mt-0.5 text-sm font-medium text-gray-800 dark:text-slate-200">
+                                            {formatCropName(parcel.second_crop)}
+                                        </p>
+                                    </div>
+                                )}
+                                {parcel.third_crop && (
+                                    <div>
+                                        <p className="text-xs text-gray-400 dark:text-slate-500">
+                                            Troisième culture
+                                        </p>
+                                        <p className="mt-0.5 text-sm font-medium text-gray-800 dark:text-slate-200">
+                                            {formatCropName(parcel.third_crop)}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
+
                 {/* DATE */}
 
                 <div className="rounded-2xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
@@ -471,16 +524,60 @@ function ParcelDetails() {
             </div>
 
             {parcel.geom && (
-                <div className="h-[500px] w-full overflow-hidden rounded-xl border border-gray-100 dark:border-slate-800">
+                <div className="h-[500px] w-full overflow-hidden rounded-xl border border-gray-100 dark:border-slate-800 relative">
+                    {/* Contrôle flottant sur la carte */}
+                    <div className="absolute top-3 left-14 z-[1000] flex items-center rounded-xl bg-white/95 dark:bg-slate-900/95 p-1 shadow-md border border-gray-200 dark:border-slate-700 backdrop-blur-xs">
+                        <button
+                            type="button"
+                            onClick={() => setMapLayer("satellite")}
+                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                mapLayer === "satellite"
+                                    ? "bg-emerald-600 text-white shadow-xs"
+                                    : "text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white"
+                            }`}
+                        >
+                            <Layers size={13} />
+                            <span>Satellite</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setMapLayer("osm")}
+                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                mapLayer === "osm"
+                                    ? "bg-emerald-600 text-white shadow-xs"
+                                    : "text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white"
+                            }`}
+                        >
+                            <Map size={13} />
+                            <span>Plan</span>
+                        </button>
+                    </div>
+
                     <MapContainer
                         center={[0, 0]}
                         zoom={2}
                         className="h-full w-full"
                     >
-                        <TileLayer
-                            attribution="&copy; OpenStreetMap contributors"
-                            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                        />
+                        {mapLayer === "satellite" ? (
+                            <>
+                                <TileLayer
+                                    attribution="Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community"
+                                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                                    maxZoom={19}
+                                />
+                                <TileLayer
+                                    url="https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+                                    opacity={0.65}
+                                    maxZoom={19}
+                                />
+                            </>
+                        ) : (
+                            <TileLayer
+                                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                                maxZoom={19}
+                            />
+                        )}
 
                         <GeoJSON
                             data={parcel.geom}

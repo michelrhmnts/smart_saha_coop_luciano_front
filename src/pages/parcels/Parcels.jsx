@@ -11,6 +11,7 @@ import {
     AlertCircle,
     ChevronLeft,
     ChevronRight,
+    Sprout,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -19,6 +20,7 @@ import {
     deleteExistingParcel,
 } from "../../services/parcelService";
 import { useAuth } from "../../context/AuthContext";
+import { formatCropName } from "../../constants/crops";
 
 function Parcels() {
     const navigate = useNavigate();
@@ -56,7 +58,7 @@ function Parcels() {
             const result = await getAllMyParcels();
 
             setParcels(result?.data || []);
-            console.log("📦 Parcelles chargées :", result?.data || []);
+            console.log("Parcelles chargées :", result?.data || []);
 
         } catch (error) {
 
@@ -132,6 +134,9 @@ function Parcels() {
                     parcel.farmer_id,
                     parcel.farmer?.full_name,
                     parcel.cooperative?.name,
+                    parcel.main_crop,
+                    parcel.second_crop,
+                    parcel.third_crop,
                     parcel.area_ha,
                     parcel.created_at,
                 ]
@@ -424,6 +429,11 @@ function Parcels() {
                                             Agriculteur
                                         </th>
 
+                                        {/* Culture */}
+                                        <th className="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
+                                            Culture
+                                        </th>
+
                                         {/* Superficie */}
                                         <th className="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
                                             Superficie
@@ -496,6 +506,21 @@ function Parcels() {
                                                 <p className="max-w-[180px] truncate text-sm text-gray-600 dark:text-slate-300">
                                                     {parcel.farmer?.full_name || "—"}
                                                 </p>
+                                            </td>
+
+                                            {/* ========================= */}
+                                            {/* CULTURE */}
+                                            {/* ========================= */}
+
+                                            <td className="px-6 py-4">
+                                                {parcel.main_crop ? (
+                                                    <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+                                                        {/* <Sprout size={13} className="shrink-0 text-emerald-600 dark:text-emerald-400" /> */}
+                                                        <span>{formatCropName(parcel.main_crop)}</span>
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-xs text-gray-400 dark:text-slate-500">—</span>
+                                                )}
                                             </td>
 
                                             {/* ========================= */}
@@ -629,6 +654,13 @@ function Parcels() {
                                             </p>
                                         </div>
                                     </div>
+
+                                    {parcel.main_crop && (
+                                        <div className="mt-3 flex items-center gap-1.5 text-xs text-emerald-800 dark:text-emerald-300 font-medium bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 rounded-md px-2.5 py-1 w-fit">
+                                            <Sprout size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                            <span>Culture : {formatCropName(parcel.main_crop)}</span>
+                                        </div>
+                                    )}
 
                                     <div className="mt-4 flex justify-end gap-2">
                                         <button

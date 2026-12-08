@@ -17,6 +17,7 @@ import {
   Sun,
   Moon,
   RefreshCw,
+  Info,
 } from "lucide-react";
 import logoImg from "../../assets/logo.png";
 import bgHeroImg from "../../assets/login-bg.jpg";
@@ -226,8 +227,11 @@ const ForgotPassword = () => {
                 </p>
 
                 <div className="mt-5 rounded-2xl bg-teal-50/60 dark:bg-slate-800/50 p-4 border border-teal-100 dark:border-slate-700/60 text-left">
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    💡 <strong className="font-semibold text-slate-800 dark:text-slate-200">Conseil :</strong> Vérifiez vos dossiers <span className="font-medium text-teal-700 dark:text-emerald-400">Courriers indésirables / Spams</span> si vous ne recevez rien dans les 2 minutes. Ce lien expirera après un délai d'une heure.
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed flex items-start gap-1.5">
+                    <Info size={14} className="mt-0.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>
+                      <strong className="font-semibold text-slate-800 dark:text-slate-200">Conseil :</strong> Vérifiez vos dossiers <span className="font-medium text-teal-700 dark:text-emerald-400">Courriers indésirables / Spams</span> si vous ne recevez rien dans les 2 minutes. Ce lien expirera après un délai d'une heure.
+                    </span>
                   </p>
                 </div>
 

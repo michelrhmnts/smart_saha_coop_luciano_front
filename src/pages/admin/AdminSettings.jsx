@@ -31,7 +31,7 @@ const AdminSettings = () => {
     fire_alert_radius_km: 5,
     audit_validity_months: 12,
     nasa_firm_source: "VIIRS_NOAA21_NRT",
-    auto_notify_fire: true,
+    auto_notify_fire: false,
     require_parcel_gps: true,
     allow_offline_mobile: true,
     maintenance_mode: false,
@@ -298,7 +298,7 @@ const AdminSettings = () => {
                 className="h-4 w-4 rounded text-emerald-600 dark:text-emerald-500 focus:ring-emerald-500 dark:bg-slate-700 dark:border-slate-600"
               />
               <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Génération automatique des notifications d'urgence en cas d'incendie détecté
+                Génération automatique des alertes en attente (aucun SMS n'est envoyé sans validation manuelle)
               </span>
             </label>
           </div>

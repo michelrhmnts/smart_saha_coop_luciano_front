@@ -509,7 +509,7 @@ function FarmerDetails() {
 
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-gray-400 dark:text-slate-500">
-              Situation de handicap
+              Exploitant(e) en situation de handicap
             </p>
 
             <div className="mt-2">
@@ -523,6 +523,10 @@ function FarmerDetails() {
                 </span>
               )}
             </div>
+
+            <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
+              S'applique directement à l'exploitant(e) principal(e)
+            </p>
           </div>
         </div>
       </div>

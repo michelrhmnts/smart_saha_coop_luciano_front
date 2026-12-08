@@ -101,7 +101,7 @@ const Profile = () => {
 
       toast.success("Vos informations personnelles ont été mises à jour avec succès !");
     } catch (err) {
-      console.error("❌ Erreur mise à jour profil :", err);
+      console.error("Erreur mise à jour profil :", err);
       toast.error(
         err.response?.data?.error ||
         "Impossible d'enregistrer les modifications de profil."
@@ -161,7 +161,7 @@ const Profile = () => {
       setConfirmPassword("");
       toast.success("Votre mot de passe a été modifié avec succès !");
     } catch (err) {
-      console.error("❌ Erreur modification mot de passe :", err);
+      console.error("Erreur modification mot de passe :", err);
       toast.error(
         err.response?.data?.error ||
         err.response?.data?.message ||

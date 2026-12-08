@@ -1,6 +1,6 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Upload, Save, Map, FileArchive, Loader2, Pencil, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Upload, Save, Map, FileArchive, Loader2, Pencil, CheckCircle2, Layers, AlertCircle, Sprout, Download, Info, HelpCircle, FileText, ChevronDown, ChevronUp } from "lucide-react";
 import toast from "react-hot-toast";
 import {
     createNewParcel,
@@ -10,6 +10,8 @@ import {
     getAllParcelsByCooperative,
     getAllMyParcels,
 } from "../../services/parcelService";
+import { CULTURES, formatCropName } from "../../constants/crops";
+import CropAutocomplete from "../../components/common/CropAutocomplete";
 import { MapContainer, TileLayer, GeoJSON, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet-draw";
@@ -49,18 +51,18 @@ function DrawControl({ onCreated, onEdited, onDeleted, initialGeometry }) {
                     allowIntersection: false,
                     showArea: false,
                     shapeOptions: {
-                        color: "#1B4332",
+                        color: "#10b981",
                         weight: 3,
-                        fillColor: "#40916C",
+                        fillColor: "#34d399",
                         fillOpacity: 0.35,
                     },
                 },
                 rectangle: {
                     showArea: false,
                     shapeOptions: {
-                        color: "#1B4332",
+                        color: "#10b981",
                         weight: 3,
-                        fillColor: "#40916C",
+                        fillColor: "#34d399",
                         fillOpacity: 0.35,
                     },
                 },
@@ -236,8 +238,13 @@ function ParcelForm() {
 
     const [farmerId, setFarmerId] = useState("");
     const [name, setName] = useState("");
+    const [mainCrop, setMainCrop] = useState("");
+    const [secondCrop, setSecondCrop] = useState("");
+    const [thirdCrop, setThirdCrop] = useState("");
     const [existingParcels, setExistingParcels] = useState([]);
+    const [mapLayer, setMapLayer] = useState("satellite"); // "satellite" | "osm"
     const [file, setFile] = useState(null);
+    const [showImportHelp, setShowImportHelp] = useState(false);
     const [areaHa, setAreaHa] = useState("");
     const [geometry, setGeometry] = useState(null);
 
@@ -279,6 +286,55 @@ function ParcelForm() {
         setPreviewLayer(null);
         setAreaHa("");
     }, []);
+
+    // ============================================================
+    // FILTRAGE DES CULTURES (EXCLUSION MUTUELLE DYNAMIQUE)
+    // ============================================================
+    const getFilteredOptions = (currentVal, exclude1, exclude2) => {
+        const norm1 = (exclude1 || "").trim().toLowerCase();
+        const norm2 = (exclude2 || "").trim().toLowerCase();
+        const list = CULTURES.filter((c) => {
+            const norm = c.toLowerCase();
+            return norm !== norm1 && norm !== norm2;
+        });
+        if (currentVal && !list.some((c) => c.toLowerCase() === currentVal.toLowerCase())) {
+            list.push(currentVal.toLowerCase());
+            list.sort((a, b) => a.localeCompare(b, "fr"));
+        }
+        return list;
+    };
+
+    const mainCropOptions = useMemo(
+        () => getFilteredOptions(mainCrop, secondCrop, thirdCrop),
+        [mainCrop, secondCrop, thirdCrop]
+    );
+
+    const secondCropOptions = useMemo(
+        () => getFilteredOptions(secondCrop, mainCrop, thirdCrop),
+        [secondCrop, mainCrop, thirdCrop]
+    );
+
+    const thirdCropOptions = useMemo(
+        () => getFilteredOptions(thirdCrop, mainCrop, secondCrop),
+        [thirdCrop, mainCrop, secondCrop]
+    );
+
+    const handleCropChange = (field, value) => {
+        const normVal = (value || "").toLowerCase();
+        if (field === "main_crop") {
+            setMainCrop(value);
+            if (normVal && secondCrop?.toLowerCase() === normVal) setSecondCrop("");
+            if (normVal && thirdCrop?.toLowerCase() === normVal) setThirdCrop("");
+        } else if (field === "second_crop") {
+            setSecondCrop(value);
+            if (normVal && mainCrop?.toLowerCase() === normVal) setMainCrop("");
+            if (normVal && thirdCrop?.toLowerCase() === normVal) setThirdCrop("");
+        } else if (field === "third_crop") {
+            setThirdCrop(value);
+            if (normVal && mainCrop?.toLowerCase() === normVal) setMainCrop("");
+            if (normVal && secondCrop?.toLowerCase() === normVal) setSecondCrop("");
+        }
+    };
 
     // Chargement des agriculteurs selon la coopérative
     useEffect(() => {
@@ -448,6 +504,9 @@ function ParcelForm() {
                 targetFarmerIdRef.current = resolvedFarmerId;
                 setFarmerId(resolvedFarmerId);
                 setName(parcel.name || "");
+                setMainCrop(parcel.main_crop || "");
+                setSecondCrop(parcel.second_crop || "");
+                setThirdCrop(parcel.third_crop || "");
                 setAreaHa(parcel.area_ha ?? "");
 
                 if (parcel.cooperative_id) {
@@ -522,6 +581,45 @@ function ParcelForm() {
         setFile(selectedFile);
     };
 
+    const handleDownloadSampleKml = () => {
+        const kmlContent = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Modele_Parcelle_SmartSahaBio</name>
+    <description>Fichier modèle KML pour SmartSahaBio (WGS 84 / EPSG:4326)</description>
+    <Placemark>
+      <name>Parcelle_Exemple_Bio_01</name>
+      <description>Parcelle de démonstration agricole</description>
+      <Polygon>
+        <extrude>0</extrude>
+        <altitudeMode>clampToGround</altitudeMode>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>
+              49.851234,-14.267890,0
+              49.853456,-14.268120,0
+              49.854120,-14.270450,0
+              49.851980,-14.270980,0
+              49.851234,-14.267890,0
+            </coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>`;
+        const blob = new Blob([kmlContent], { type: "application/vnd.google-earth.kml+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "modele_parcelle_smartsaha.kml";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        toast.success("Modèle KML téléchargé avec succès !");
+    };
+
     // ============================================================
     // ENREGISTREMENT
     // ============================================================
@@ -536,6 +634,11 @@ function ParcelForm() {
 
         if (!farmerId) {
             toast.error("Veuillez sélectionner un agriculteur.");
+            return;
+        }
+
+        if (!mainCrop || !mainCrop.trim()) {
+            toast.error("La culture principale est obligatoire.");
             return;
         }
 
@@ -559,39 +662,40 @@ function ParcelForm() {
             setSaving(true);
 
             // --------------------------------------------------------
-            // MODE IMPORT
-            // --------------------------------------------------------
-
-            if (file) {
-                const result = await importNewParcelFile(
-                    cooperativeId,
-                    file,
-                    farmerId,
-                    name.trim() || undefined
-                );
-
-                toast.success(
-                    result?.message ||
-                    "Parcelle(s) enregistrée(s) avec succès."
-                );
-
-                setTimeout(() => {
-                    navigate(
-                        `/parcels?cooperative_id=${cooperativeId}`
-                    );
-                }, 500);
-
-                return;
-            }
-
-            // --------------------------------------------------------
-            // MODE MODIFICATION
+            // MODE MODIFICATION (isEdit === true)
             // --------------------------------------------------------
 
             if (isEdit) {
+                // Sous-cas A : Remplacement du tracé par fichier SIG (KML, GPKG, Shapefile ZIP)
+                if (file) {
+                    const formData = new FormData();
+                    formData.append("file", file);
+                    formData.append("farmer_id", farmerId);
+                    if (name.trim()) formData.append("name", name.trim());
+                    formData.append("main_crop", mainCrop.trim());
+                    if (secondCrop.trim()) formData.append("second_crop", secondCrop.trim());
+                    if (thirdCrop.trim()) formData.append("third_crop", thirdCrop.trim());
+
+                    await updateExistingParcel(cooperativeId, uuid, formData);
+
+                    toast.success("Tracé et parcelle mis à jour avec succès depuis le fichier.");
+
+                    setTimeout(() => {
+                        navigate(
+                            `/parcels/${uuid}?cooperative_id=${cooperativeId}`
+                        );
+                    }, 500);
+
+                    return;
+                }
+
+                // Sous-cas B : Modification manuelle via les sommets sur la carte
                 const updatePayload = {
                     farmer_id: farmerId,
                     name: name.trim() || null,
+                    main_crop: mainCrop.trim(),
+                    second_crop: secondCrop.trim() || null,
+                    third_crop: thirdCrop.trim() || null,
                 };
 
                 if (geometry) {
@@ -621,12 +725,46 @@ function ParcelForm() {
             }
 
             // --------------------------------------------------------
+            // MODE CRÉATION PAR IMPORT DE FICHIER (!isEdit && file)
+            // --------------------------------------------------------
+
+            if (file) {
+                const result = await importNewParcelFile(
+                    cooperativeId,
+                    file,
+                    farmerId,
+                    name.trim() || undefined,
+                    {
+                        main_crop: mainCrop.trim(),
+                        second_crop: secondCrop.trim() || null,
+                        third_crop: thirdCrop.trim() || null,
+                    }
+                );
+
+                toast.success(
+                    result?.message ||
+                    "Parcelle(s) enregistrée(s) avec succès."
+                );
+
+                setTimeout(() => {
+                    navigate(
+                        `/parcels?cooperative_id=${cooperativeId}`
+                    );
+                }, 500);
+
+                return;
+            }
+
+            // --------------------------------------------------------
             // MODE CRÉATION JSON
             // --------------------------------------------------------
 
             const data = {
                 farmer_id: farmerId,
                 name: name.trim() || null,
+                main_crop: mainCrop.trim(),
+                second_crop: secondCrop.trim() || null,
+                third_crop: thirdCrop.trim() || null,
             };
 
             if (!geometry) {
@@ -878,7 +1016,7 @@ function ParcelForm() {
                                 />
                                 {isDuplicate ? (
                                     <p className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400 flex items-center gap-1.5">
-                                        <span>⚠️</span>
+                                        <AlertCircle size={14} className="shrink-0 text-red-500" />
                                         <span>Une parcelle nommée &ldquo;{name.trim()}&rdquo; existe déjà dans cette coopérative.</span>
                                     </p>
                                 ) : (
@@ -901,79 +1039,272 @@ function ParcelForm() {
                     )}
                 </div>
 
-                {/* IMPORT */}
+                {/* PRODUCTIONS AGRICOLES DE LA PARCELLE */}
+                <div className="rounded-2xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-5">
+                    <div className="flex items-center gap-3">
+                        {/* <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400">
+                            <Sprout size={18} />
+                        </div> */}
+                        <div>
+                            <h2 className="font-semibold text-gray-900 dark:text-white">
+                                Cultures de la parcelle
+                            </h2>
+                            <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                                La culture principale est obligatoire. Les cultures secondaire et tertiaire sont facultatives.
+                            </p>
+                        </div>
+                    </div>
 
-                {!isEdit && (
-                    <div className="rounded-2xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-                        <div className="mb-5 flex items-center gap-3">
+                    <div className="grid gap-5 md:grid-cols-3">
+                        {/* CULTURE PRINCIPALE (OBLIGATOIRE) */}
+                        <div>
+                            <label
+                                htmlFor="main_crop"
+                                className="mb-2 block text-sm font-medium text-gray-700 dark:text-slate-300"
+                            >
+                                Culture principale
+                                <span className="ml-1 text-red-500">*</span>
+                            </label>
+                            <CropAutocomplete
+                                id="main_crop"
+                                name="main_crop"
+                                value={mainCrop}
+                                onChange={(e) => handleCropChange("main_crop", e.target.value)}
+                                options={mainCropOptions}
+                                required
+                                placeholder="Rechercher la culture..."
+                                disabled={saving}
+                            />
+                        </div>
+
+                        {/* CULTURE SECONDAIRE (OPTIONNEL) */}
+                        <div>
+                            <label
+                                htmlFor="second_crop"
+                                className="mb-2 block text-sm font-medium text-gray-700 dark:text-slate-300"
+                            >
+                                Culture secondaire
+                                <span className="ml-1 text-xs text-gray-400 font-normal">(optionnel)</span>
+                            </label>
+                            <CropAutocomplete
+                                id="second_crop"
+                                name="second_crop"
+                                value={secondCrop}
+                                onChange={(e) => handleCropChange("second_crop", e.target.value)}
+                                options={secondCropOptions}
+                                placeholder="Culture secondaire..."
+                                disabled={saving}
+                            />
+                        </div>
+
+                        {/* TROISIEME CULTURE / TERTIAIRE (OPTIONNEL) */}
+                        <div>
+                            <label
+                                htmlFor="third_crop"
+                                className="mb-2 block text-sm font-medium text-gray-700 dark:text-slate-300"
+                            >
+                                Troisième culture
+                                <span className="ml-1 text-xs text-gray-400 font-normal">(optionnel)</span>
+                            </label>
+                            <CropAutocomplete
+                                id="third_crop"
+                                name="third_crop"
+                                value={thirdCrop}
+                                onChange={(e) => handleCropChange("third_crop", e.target.value)}
+                                options={thirdCropOptions}
+                                placeholder="Troisième culture..."
+                                disabled={saving}
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                {/* IMPORT OU REMPLACEMENT PAR FICHIER GÉOGRAPHIQUE */}
+
+                <div className="rounded-2xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
                             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-100 dark:bg-emerald-950/60 text-green-700 dark:text-emerald-400">
                                 <Upload size={20} />
                             </div>
 
                             <div>
-                                <h2 className="font-semibold text-gray-900 dark:text-white">
-                                    Importer une parcelle
+                                <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                                    <span>{isEdit ? "Remplacer le tracé par un fichier géographique" : "Importer une parcelle depuis un fichier"}</span>
+                                    {isEdit && (
+                                        <span className="rounded-full bg-amber-100 dark:bg-amber-900/60 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                                            Option : Remplacement SIG
+                                        </span>
+                                    )}
                                 </h2>
 
                                 <p className="text-sm text-gray-500 dark:text-slate-400">
-                                    Importez une géométrie existante.
+                                    {isEdit
+                                        ? "Importez un nouveau fichier (KML, GeoPackage ou Shapefile ZIP) pour écraser le tracé actuel et recalculer sa surface."
+                                        : "Formats acceptés : KML (.kml), GeoPackage (.gpkg) ou Shapefile ZIP (.zip)"}
                                 </p>
                             </div>
                         </div>
 
-                        <label
-                            htmlFor="parcel-file"
-                            className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-gray-200 dark:border-slate-700 px-6 py-10 text-center transition hover:border-green-500 dark:hover:border-emerald-500 hover:bg-green-50/50 dark:hover:bg-emerald-950/20"
-                        >
-                            <FileArchive
-                                size={38}
-                                className="mb-3 text-gray-400 dark:text-slate-500"
-                            />
+                        {/* BOUTON CLICABLE POUR AFFICHER / MASQUER LES DÉTAILS ET MODÈLE */}
+                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                            <button
+                                type="button"
+                                onClick={() => setShowImportHelp((prev) => !prev)}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 shadow-2xs hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition"
+                                title={showImportHelp ? "Masquer les détails du fichier" : "Afficher les consignes et détails du format"}
+                            >
+                                <Info size={14} className="text-emerald-600 dark:text-emerald-400" />
+                                <span>{showImportHelp ? "Masquer les détails" : "Détails & consignes"}</span>
+                                {showImportHelp ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                            </button>
 
-                            {file ? (
-                                <>
-                                    <p className="font-medium text-gray-900 dark:text-white">
-                                        {file.name}
-                                    </p>
+                            <button
+                                type="button"
+                                onClick={handleDownloadSampleKml}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-gray-700 dark:text-slate-200 shadow-2xs hover:bg-gray-50 dark:hover:bg-slate-700 transition"
+                                title="Télécharger un modèle KML valide"
+                            >
+                                <Download size={13} className="text-emerald-600 dark:text-emerald-400" />
+                                <span>Modèle KML</span>
+                            </button>
+                        </div>
+                    </div>
 
-                                    <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
-                                        {(file.size / 1024 / 1024).toFixed(2)} Mo
-                                    </p>
-                                </>
-                            ) : (
-                                <>
-                                    <p className="font-medium text-gray-900 dark:text-white">
-                                        Cliquez pour sélectionner un fichier
-                                    </p>
+                    {/* BANDEAU D'EXPLICATION SPÉCIFIQUE EN MODE MODIFICATION */}
+                    {isEdit && (
+                        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs text-amber-900 dark:text-amber-200">
+                            <AlertCircle size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                            <div className="space-y-1">
+                                <p className="font-bold">Deux méthodes possibles pour modifier la parcelle :</p>
+                                <p className="text-amber-800/90 dark:text-amber-300 leading-relaxed">
+                                    • <strong>Par import de fichier SIG :</strong> Déposez un fichier ci-dessous. Le nouveau polygone <strong>remplacera le tracé existant</strong> et recalculera automatiquement la superficie en hectares.<br />
+                                    • <strong>Par tracé manuel sur la carte :</strong> Si vous préférez ajuster directement les sommets existants, ne sélectionnez aucun fichier et utilisez les outils de modification sur la carte ci-dessous.
+                                </p>
+                            </div>
+                        </div>
+                    )}
 
-                                    <p className="mt-2 text-xs text-gray-400 dark:text-slate-500">
-                                        Formats acceptés : KML, GeoPackage (.gpkg)
-                                        ou Shapefile ZIP (.zip)
-                                    </p>
-                                </>
-                            )}
-
-                            <input
-                                id="parcel-file"
-                                type="file"
-                                accept=".kml,.gpkg,.zip"
-                                onChange={handleFileChange}
-                                className="hidden"
-                                disabled={saving}
-                            />
-                        </label>
-
-                        {file && (
+                    {/* CONFIRMATION DU FICHIER SÉLECTIONNÉ EN MODE ÉDITION */}
+                    {file && isEdit && (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 text-xs">
+                            <div className="flex items-center gap-2">
+                                <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <span className="font-semibold text-emerald-950 dark:text-emerald-200">
+                                    Nouveau tracé sélectionné : <strong>{file.name}</strong> ({(file.size / 1024 / 1024).toFixed(2)} Mo). Il remplacera l'ancien tracé lors de l'enregistrement.
+                                </span>
+                            </div>
                             <button
                                 type="button"
                                 onClick={() => setFile(null)}
-                                className="mt-3 text-sm text-red-600 dark:text-red-400 hover:underline"
+                                className="cursor-pointer font-bold text-red-600 dark:text-red-400 hover:underline shrink-0"
                             >
-                                Retirer le fichier
+                                Annuler et garder le tracé actuel
                             </button>
+                        </div>
+                    )}
+
+                    {/* VOLET DÉROULANT DES DÉTAILS : AFFICHÉ LORS DU CLIC SUR LE BOUTON */}
+                    {showImportHelp && (
+                        <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 text-xs text-emerald-950 dark:text-emerald-100 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+                            <div className="flex items-start gap-2.5">
+                                <Info size={16} className="text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+                                <div className="space-y-2 flex-1">
+                                    <p className="font-bold text-sm text-emerald-900 dark:text-emerald-200">
+                                        Contenu attendu du fichier géographique :
+                                    </p>
+                                    <ul className="list-disc pl-4 space-y-1 text-emerald-900/90 dark:text-emerald-200/90">
+                                        <li>
+                                            <strong>Géométrie obligatoire :</strong> Le fichier doit contenir au moins un <strong>Polygone fermé (Polygon ou MultiPolygon)</strong> représentant la délimitation réelle du champ (les points isolés ou simples lignes ne sont pas acceptés).
+                                        </li>
+                                        <li>
+                                            <strong>Système de coordonnées (SCR) :</strong> Système standard mondial <strong>WGS 84 (EPSG:4326)</strong> en degrés décimaux de longitude et latitude.
+                                        </li>
+                                        <li>
+                                            <strong>Pour les archives Shapefile (.zip) :</strong> Le fichier ZIP doit obligatoirement inclure au minimum les extensions inséparables <code>.shp</code> (formes), <code>.shx</code> (index) et <code>.dbf</code> (attributs), et idéalement <code>.prj</code> (projection).
+                                        </li>
+                                    </ul>
+
+                                    <div className="pt-2 border-t border-emerald-200 dark:border-emerald-800/60 text-emerald-900/90 dark:text-emerald-300 space-y-1">
+                                        <p className="font-semibold text-emerald-950 dark:text-emerald-200">
+                                            Comment obtenir ce fichier de délimitation ?
+                                        </p>
+                                        <p>
+                                            • <strong>Sur le terrain (smartphone) :</strong> Relevez le contour avec une application GPS mobile (ex: <em>SW Maps</em>, <em>QField</em>, <em>Locus GIS</em> ou <em>Google Earth</em>), puis exportez la parcelle au format <strong>KML</strong>.<br/>
+                                            • <strong>Sur ordinateur (SIG bureautique) :</strong> Exportez la couche depuis <em>QGIS</em> ou <em>ArcGIS</em> (Clic droit sur la couche &gt; <em>Exporter &gt; Sauvegarder les entités sous...</em> &gt; format <strong>KML</strong> ou <strong>GeoPackage</strong>).
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-emerald-200 dark:border-emerald-800/60">
+                                <span className="text-[11px] text-emerald-800 dark:text-emerald-300">
+                                    Testez directement la structure avec le modèle d'exemple prêt à l'emploi :
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={handleDownloadSampleKml}
+                                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 px-3 py-1 font-semibold text-emerald-800 dark:text-emerald-300 shadow-2xs hover:bg-emerald-50 dark:hover:bg-slate-700 transition"
+                                >
+                                    <Download size={12} className="text-emerald-600 dark:text-emerald-400" />
+                                    <span>Télécharger modèle KML</span>
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    <label
+                        htmlFor="parcel-file"
+                        className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-gray-200 dark:border-slate-700 px-6 py-10 text-center transition hover:border-green-500 dark:hover:border-emerald-500 hover:bg-green-50/50 dark:hover:bg-emerald-950/20"
+                    >
+                        <FileArchive
+                            size={38}
+                            className="mb-3 text-gray-400 dark:text-slate-500"
+                        />
+
+                        {file ? (
+                            <>
+                                <p className="font-medium text-gray-900 dark:text-white">
+                                    {file.name}
+                                </p>
+
+                                <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
+                                    {(file.size / 1024 / 1024).toFixed(2)} Mo
+                                </p>
+                            </>
+                        ) : (
+                            <>
+                                <p className="font-medium text-gray-900 dark:text-white">
+                                    {isEdit ? "Cliquez pour sélectionner un fichier de remplacement" : "Cliquez pour sélectionner un fichier"}
+                                </p>
+
+                                <p className="mt-2 text-xs text-gray-400 dark:text-slate-500">
+                                    Formats acceptés : KML (.kml), GeoPackage (.gpkg)
+                                    ou Shapefile ZIP (.zip)
+                                </p>
+                            </>
                         )}
-                    </div>
-                )}
+
+                        <input
+                            id="parcel-file"
+                            type="file"
+                            accept=".kml,.gpkg,.zip"
+                            onChange={handleFileChange}
+                            className="hidden"
+                            disabled={saving}
+                        />
+                    </label>
+
+                    {file && (
+                        <button
+                            type="button"
+                            onClick={() => setFile(null)}
+                            className="mt-3 text-sm text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                        >
+                            Retirer le fichier
+                        </button>
+                    )}
+                </div>
 
 
                 {/* ====================================================== */}
@@ -981,6 +1312,24 @@ function ParcelForm() {
                 {/* ====================================================== */}
 
                 <div className="rounded-2xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+                    {/* Alerte contextuelle si un fichier remplace le tracé de la carte */}
+                    {file && isEdit && (
+                        <div className="mb-5 rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50/80 dark:bg-blue-950/40 p-3.5 text-xs text-blue-900 dark:text-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <Info size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                                <span>
+                                    Le tracé actuel est affiché ci-dessous à titre indicatif. L'enregistrement appliquera le nouveau tracé issu du fichier <strong>{file.name}</strong>.
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setFile(null)}
+                                className="text-xs font-bold text-blue-700 dark:text-blue-300 hover:underline shrink-0 cursor-pointer"
+                            >
+                                Conserver le tracé de la carte
+                            </button>
+                        </div>
+                    )}
                     <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
                             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-100 dark:bg-emerald-950/60 text-green-700 dark:text-emerald-400">
@@ -1005,11 +1354,41 @@ function ParcelForm() {
                             </div>
                         </div>
 
-                        {areaHa && (
-                            <span className="self-start sm:self-auto rounded-full bg-green-50 dark:bg-emerald-950/60 px-3.5 py-1 text-xs font-bold text-green-800 dark:text-emerald-300 border border-green-200 dark:border-emerald-800">
-                                Superficie : {Number(areaHa).toFixed(3)} ha
-                            </span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-3">
+                            {/* Sélecteur de couche Plan / Satellite */}
+                            <div className="inline-flex rounded-xl bg-gray-100 dark:bg-slate-800 p-1 border border-gray-200 dark:border-slate-700 shadow-xs">
+                                <button
+                                    type="button"
+                                    onClick={() => setMapLayer("satellite")}
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                        mapLayer === "satellite"
+                                            ? "bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs"
+                                            : "text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
+                                    }`}
+                                >
+                                    <Layers size={13} />
+                                    <span>Vue Satellite</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setMapLayer("osm")}
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                        mapLayer === "osm"
+                                            ? "bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs"
+                                            : "text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
+                                    }`}
+                                >
+                                    <Map size={13} />
+                                    <span>Plan</span>
+                                </button>
+                            </div>
+
+                            {areaHa && (
+                                <span className="self-start sm:self-auto rounded-full bg-green-50 dark:bg-emerald-950/60 px-3.5 py-1 text-xs font-bold text-green-800 dark:text-emerald-300 border border-green-200 dark:border-emerald-800">
+                                    Superficie : {Number(areaHa).toFixed(3)} ha
+                                </span>
+                            )}
+                        </div>
                     </div>
 
                     {isEdit && (
@@ -1026,6 +1405,34 @@ function ParcelForm() {
                     )}
 
                     <div className="h-[520px] overflow-hidden rounded-2xl border border-gray-200 dark:border-slate-800 relative">
+                        {/* Contrôle flottant sur la carte */}
+                        <div className="absolute top-3 left-14 z-[1000] flex items-center rounded-xl bg-white/95 dark:bg-slate-900/95 p-1 shadow-md border border-gray-200 dark:border-slate-700 backdrop-blur-xs">
+                            <button
+                                type="button"
+                                onClick={() => setMapLayer("satellite")}
+                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                    mapLayer === "satellite"
+                                        ? "bg-emerald-600 text-white shadow-xs"
+                                        : "text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white"
+                                }`}
+                            >
+                                <Layers size={13} />
+                                <span>Satellite</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setMapLayer("osm")}
+                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                    mapLayer === "osm"
+                                        ? "bg-emerald-600 text-white shadow-xs"
+                                        : "text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white"
+                                }`}
+                            >
+                                <Map size={13} />
+                                <span>Plan</span>
+                            </button>
+                        </div>
+
                         <MapContainer
                             key={`map-edit-${uuid || "new"}`}
                             center={[-18.8792, 47.5079]}
@@ -1035,10 +1442,26 @@ function ParcelForm() {
                                 width: "100%",
                             }}
                         >
-                            <TileLayer
-                                attribution="&copy; OpenStreetMap contributors"
-                                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                            />
+                            {mapLayer === "satellite" ? (
+                                <>
+                                    <TileLayer
+                                        attribution="Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community"
+                                        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                                        maxZoom={19}
+                                    />
+                                    <TileLayer
+                                        url="https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+                                        opacity={0.65}
+                                        maxZoom={19}
+                                    />
+                                </>
+                            ) : (
+                                <TileLayer
+                                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                                    maxZoom={19}
+                                />
+                            )}
 
                             {/* Repères des parcelles voisines de la coopérative */}
                             {existingParcels.map((p) => {
